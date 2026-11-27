@@ -1159,6 +1159,8 @@
     <string name="auto_act_hud_on">打开抬头显示</string>
     <string name="auto_act_hud_off">关闭抬头显示</string>
     <string name="hud_not_equipped">这辆车没有抬头显示</string>
+    <string name="hud_roundabout">环岛</string>
+    <string name="hud_roundabout_exit">第%1$d出口</string>
     <string name="auto_act_spoiler_up">升起尾翼</string>
     <string name="auto_act_spoiler_down">降下尾翼</string>
     <string name="auto_act_spoiler_auto">尾翼自动模式</string>

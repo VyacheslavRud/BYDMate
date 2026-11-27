@@ -4,6 +4,7 @@ import android.util.Log
 import com.bydmate.app.diagnostics.Trace
 import com.bydmate.app.diagnostics.TraceArea
 import com.bydmate.app.navdata.NavGuidanceHub
+import com.bydmate.app.navdata.NavManeuverCodes
 import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,8 @@ import kotlinx.coroutines.launch
 /** 300 ms push loop: NavGuidanceHub snapshot -> protobuf frame -> SOME/IP fireEvent.
  *  When guidance ends (hub goes inactive) exactly one clear frame wipes the HUD.
  *  [speedSignEnabled] gates the rendered speed-limit sign (f7) and is read every tick,
- *  so the settings toggle applies within one period without restarting the loop. */
+ *  so the settings toggle applies within one period without restarting the loop.
+ *  A gateway that refuses the frame with rc=1 gets [BareFallback]'s frame instead. */
 class HudPushLoop(
     private val sink: HudEventSink,
     private val speedSignEnabled: () -> Boolean = { true },
@@ -24,15 +26,37 @@ class HudPushLoop(
     internal val amap: HudAmapBroadcaster? = null,
     /** Maneuver-change journal for the diagnostic dump; null = no journalling (tests). */
     private val maneuvers: HudManeuverJournal? = null,
+    /** Frames without pictures for a gateway that refuses them; null = never (tests). */
+    private val bareFallback: BareFallback? = null,
 ) {
+    /** Sea Lion 07 CN (DiLink 5.0, 20250206): the gateway refuses any frame with a PNG in f7/f8
+     *  (rc=1) and the glass draws only f28, f9 and f10. [roundaboutLabel] names a ring for f10, since
+     *  no f28 value draws one there. [remembered]: this firmware took a bare twin before, so bare
+     *  frames go from the first frame; [remember] is called when a bare twin is taken. */
+    class BareFallback(
+        val roundaboutLabel: (Int) -> String,
+        val remembered: Boolean = false,
+        val remember: () -> Unit = {},
+    )
+
     companion object {
         private const val TAG = "HudPushLoop"
         const val PERIOD_MS = 300L
         private const val NO_MANEUVER = Int.MIN_VALUE
+        /** The gateway's answer to a frame it refuses. */
+        private const val RC_REFUSED = 1
+        /** Bare frames: the firmware draws a turn only this close, so further out it is straight. */
+        private const val APPROACH_METERS = 100
+        /** Bare frames: a roundabout is named in f10 this close. */
+        private const val ROUNDABOUT_LABEL_METERS = 300
     }
 
     private var job: Job? = null
     private var counter = 0   // clear frames only; guidance frames carry the constant 2 in f2
+    // Set once a refused frame's bare twin was taken, or from the start on a firmware that took one before.
+    private var bareFrames = bareFallback?.remembered == true
+    // Whether this tick's frame went out bare: the journal records what was sent.
+    private var sentBare = false
 
     // Last journalled maneuver state; NO_MANEUVER means "nothing recorded yet in this guidance
     // session", so the first frame of a new session is always written.
@@ -79,13 +103,58 @@ class HudPushLoop(
             roadScript = null
             return false
         }
+        val rc = send(s)
+        // Bare frames carry no camera takeover.
+        val cameraActive = s.cameraAlert.isNotEmpty() && !sentBare
+        framesSent++
+        lastFrameTs = System.currentTimeMillis()
+        val rcChanged = rc != lastRc
+        lastRc = rc
+        if (rc != 0) nonZeroRcCount++
+        NavGuidanceHub.countFrame(rc)
+        traceRoadScript(s.road)
+        // Channel A was never validated with Waze: a Waze route is not broadcast.
+        val waze = NavGuidanceHub.wazeRoute
+        amap?.onSnapshot(s.takeUnless { waze })
+        // A drive log alone must show whether frames leave the app and with which rc
+        // (#198: the dump is often taken before the drive, so its counters read zero).
+        // Logged on the first frame of a session, on every maneuver change and whenever
+        // the rc flips; a stable maneuver with a stable rc stays silent.
+        if (!wasActive || s.maneuverGaode != journalledGaode || rcChanged) {
+            Log.i(TAG, "frame gaode=${s.maneuverGaode} dist=${s.distanceMeters}m rc=$rc sent=$framesSent" +
+                " amap=${amap?.capable == true && !waze} src=${s.maneuverSource.ifEmpty { "none" }} raw=\"${s.maneuverRaw}\"")
+        }
+        journalManeuver(s, cameraActive, waze)
+        return true
+    }
+
+    /** The frame and its rc. With [bareFallback], a frame refused with rc=1 is sent again bare in
+     *  the same tick; once the gateway takes it, only bare frames follow. Sets [sentBare]. */
+    private fun send(s: NavGuidanceHub.Snapshot): Int {
+        val fb = bareFallback
+        sentBare = fb != null && bareFrames
+        if (fb != null && bareFrames) return sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(s, fb))
+        val rc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, fullFrame(s))
+        if (fb == null || rc != RC_REFUSED) return rc
+        sentBare = true
+        val bareRc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(s, fb))
+        if (bareRc == 0) {
+            bareFrames = true
+            fb.remember()
+            Log.w(TAG, "full frame refused rc=$rc, bare frame taken: bare frames from now on")
+            Trace.event(TraceArea.HUD, "bare-frames", "rc" to rc)
+        }
+        return bareRc
+    }
+
+    private fun fullFrame(s: NavGuidanceHub.Snapshot): ByteArray {
         val signPng = if (speedSignEnabled() && s.speedLimit > 0) HudSpeedSign.render(s.speedLimit) else null
         // Camera takeover (donor LoopRunner): while a camera alert is active the icon
         // slot (f8) shows the camera, f9 counts down to the camera, and the reference
         // arrow (f28) is suppressed so the HUD doesn't draw a stale maneuver arrow.
         val cameraActive = s.cameraAlert.isNotEmpty()
         val baseIcon = HudIconLoader.iconFor(s.maneuverGaode) ?: s.maneuverPng
-        val frame = HudProtobufBuilder.buildFrameSafe(
+        return HudProtobufBuilder.buildFrameSafe(
             maneuverGaode = s.maneuverGaode,
             distanceMeters = if (cameraActive && s.cameraDistanceMeters > 0) s.cameraDistanceMeters else s.distanceMeters,
             road = runningLine(s),
@@ -96,35 +165,39 @@ class HudPushLoop(
             speedSignPng = signPng,
             suppressArrow = cameraActive,
         )
-        val rc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, frame)
-        framesSent++
-        lastFrameTs = System.currentTimeMillis()
-        val rcChanged = rc != lastRc
-        lastRc = rc
-        if (rc != 0) nonZeroRcCount++
-        NavGuidanceHub.countFrame(rc)
-        traceRoadScript(s.road)
-        amap?.onSnapshot(s)
-        // A drive log alone must show whether frames leave the app and with which rc
-        // (#198: the dump is often taken before the drive, so its counters read zero).
-        // Logged on the first frame of a session, on every maneuver change and whenever
-        // the rc flips; a stable maneuver with a stable rc stays silent.
-        if (!wasActive || s.maneuverGaode != journalledGaode || rcChanged) {
-            Log.i(TAG, "frame gaode=${s.maneuverGaode} dist=${s.distanceMeters}m rc=$rc sent=$framesSent" +
-                " amap=${amap?.capable == true} src=${s.maneuverSource.ifEmpty { "none" }} raw=\"${s.maneuverRaw}\"")
+    }
+
+    /** The field set the Sea Lion 07 drew in the fork's drives: f2, f6=1, f9, f10, f16, f28 and a
+     *  zero f33. The arrow is straight beyond [APPROACH_METERS] and while no distance is known (0);
+     *  a ring within [ROUNDABOUT_LABEL_METERS] is named before the street. */
+    private fun bareFrame(s: NavGuidanceHub.Snapshot, fb: BareFallback): ByteArray {
+        val ring = s.maneuverGaode == NavManeuverCodes.GAODE_ROUNDABOUT_ENTER || s.maneuverGaode in 24..34
+        val road = if (ring && s.distanceMeters in 1..ROUNDABOUT_LABEL_METERS) {
+            val label = fb.roundaboutLabel(s.maneuverGaode)
+            if (s.road.isEmpty()) label else "$label | ${s.road}"
+        } else {
+            runningLine(s)
         }
-        journalManeuver(s, cameraActive)
-        return true
+        return HudProtobufBuilder.buildFrameSafe(
+            maneuverGaode = if (s.distanceMeters in 1..APPROACH_METERS) s.maneuverGaode else NavManeuverCodes.GAODE_STRAIGHT,
+            distanceMeters = s.distanceMeters,
+            road = road,
+            etaString = null,
+            totalDistMeters = 0,
+            speedLimit = 0,
+            maneuverIconPng = null,
+            speedSignPng = null,
+        )
     }
 
     /** Records what both channels carried, but only when the maneuver code or the
      *  arrow-suppression flag changed — the loop itself runs twice a second (#94). */
-    private fun journalManeuver(s: NavGuidanceHub.Snapshot, suppressArrow: Boolean) {
+    private fun journalManeuver(s: NavGuidanceHub.Snapshot, suppressArrow: Boolean, waze: Boolean) {
         if (s.maneuverGaode == journalledGaode && suppressArrow == journalledSuppress) return
         journalledGaode = s.maneuverGaode
         journalledSuppress = suppressArrow
         val journal = maneuvers ?: return
-        val amapBroadcasting = amap?.capable == true
+        val amapBroadcasting = amap?.capable == true && !waze
         journal.append(
             maneuverGaode = s.maneuverGaode,
             distanceMeters = s.distanceMeters,

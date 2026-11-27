@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import com.bydmate.app.data.autoservice.AdbRestorePreferencesImpl
 import com.bydmate.app.data.autoservice.WifiDebuggingDialogAutoAllow
 import com.bydmate.app.data.repository.SettingsRepository
@@ -18,6 +19,8 @@ import com.bydmate.app.diagnostics.Trace
 import com.bydmate.app.diagnostics.TraceArea
 import com.bydmate.app.media.KnobPlayPause
 import com.bydmate.app.navdata.NavA11yFeed
+import com.bydmate.app.navdata.NavPackages
+import com.bydmate.app.navdata.WazeAccessibilityReader
 import com.bydmate.app.service.TrackingService
 import com.bydmate.app.ui.widget.toggleSplitByUser
 import com.bydmate.app.util.appLocalizedContext
@@ -95,6 +98,8 @@ class SteeringWheelKeyService : AccessibilityService() {
         com.bydmate.app.service.A11yRecoveryGate.markBound(prefs)  // ends the Android 10 recovery streak
         // ADB restore: the wireless-debugging dialog may already be up from before this bind.
         WifiDebuggingDialogAutoAllow.onServiceConnected(this, applicationContext)
+        // The HUD output may have started before this bind: its start read found no service.
+        NavA11yFeed.probeOnce()
         // Android 10 (DiLink 3.0/4.0) a11y recovery: the daemon force-stops our package and the
         // framework re-binds this service, which brings the process back without TrackingService.
         // The daemon also broadcasts RECOVER_START, but this path does not depend on it. Idempotent
@@ -323,20 +328,71 @@ class SteeringWheelKeyService : AccessibilityService() {
 
     /** Root of the Navigator window wherever it lives: the active window, a minimized
      *  mini-window, or the instrument cluster (display 2, projection mode). Caller must
-     *  recycle the returned node. Null when the Navigator has no window anywhere. */
-    fun findNavigatorRoot(): android.view.accessibility.AccessibilityNodeInfo? {
+     *  recycle the returned node. Null when the Navigator has no window anywhere.
+     *  A Yandex window wins as before; only without one a Waze window is returned ([bestWaze]).
+     *  [preferWaze] (a read a Waze event triggered): the first Yandex window is only the fallback, a
+     *  Waze window that shows its route bar wins over it ([wazeOverYandex]). */
+    fun findNavigatorRoot(preferWaze: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? {
+        val waze = mutableListOf<AccessibilityNodeInfo>()
+        var yandex: AccessibilityNodeInfo? = null
         val active = runCatching { rootInActiveWindow }.getOrNull()
+        val activeWindowId = active?.let { runCatching { it.windowId }.getOrNull() }
         if (active != null) {
-            if (active.packageName?.toString() in com.bydmate.app.navdata.NavPackages.GUIDANCE_SOURCES) return active
-            @Suppress("DEPRECATION") runCatching { active.recycle() }
+            if (active.packageName?.toString() !in com.bydmate.app.navdata.NavPackages.GUIDANCE_SOURCES) {
+                keepWaze(active, waze)
+            } else if (preferWaze) {
+                yandex = active
+            } else {
+                return active
+            }
         }
-        val windowList = allWindows() ?: return null
-        for (window in windowList) {
+        val windowList = allWindows() ?: return wazeOverYandex(yandex, waze)
+        // The active window was looked at above.
+        for (window in windowList.filter { activeWindowId == null || runCatching { it.id }.getOrNull() != activeWindowId }) {
             val root = runCatching { window.root }.getOrNull() ?: continue
-            if (root.packageName?.toString() in com.bydmate.app.navdata.NavPackages.GUIDANCE_SOURCES) return root
+            if (root.packageName?.toString() !in com.bydmate.app.navdata.NavPackages.GUIDANCE_SOURCES) {
+                keepWaze(root, waze)
+            } else if (!preferWaze) {
+                @Suppress("DEPRECATION") waze.forEach { runCatching { it.recycle() } }
+                return root
+            } else if (yandex == null) {
+                yandex = root
+            } else {
+                @Suppress("DEPRECATION") runCatching { root.recycle() }
+            }
+        }
+        return wazeOverYandex(yandex, waze)
+    }
+
+    /** [bestWaze] of [waze] when there is no [yandex] fallback (always so without preferWaze); with
+     *  one, that Waze window only if it shows its route bar, else the fallback. The loser is recycled. */
+    private fun wazeOverYandex(yandex: AccessibilityNodeInfo?, waze: List<AccessibilityNodeInfo>): AccessibilityNodeInfo? {
+        val best = bestWaze(waze)
+        if (yandex == null) return best
+        if (best != null && runCatching { WazeAccessibilityReader.hasRouteAnchor(best) }.getOrDefault(false)) {
+            @Suppress("DEPRECATION") runCatching { yandex.recycle() }
+            return best
+        }
+        @Suppress("DEPRECATION") best?.let { runCatching { it.recycle() } }
+        return yandex
+    }
+
+    /** A Waze [root] goes to [out] unscored; a root of another package is recycled. */
+    private fun keepWaze(root: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {
+        if (runCatching { root.packageName?.toString() }.getOrNull() in NavPackages.WAZE) {
+            out += root
+        } else {
             @Suppress("DEPRECATION") runCatching { root.recycle() }
         }
-        return null
+    }
+
+    /** The Waze window whose route bar shows the most (WazeAccessibilityReader.score, the first one
+     *  on a tie), the others recycled; scored only when there is more than one. */
+    private fun bestWaze(roots: List<AccessibilityNodeInfo>): AccessibilityNodeInfo? {
+        if (roots.size <= 1) return roots.firstOrNull()
+        val best = roots.maxBy { runCatching { WazeAccessibilityReader.score(it) }.getOrDefault(0) }
+        @Suppress("DEPRECATION") roots.forEach { if (it !== best) runCatching { it.recycle() } }
+        return best
     }
 
     /** Roots of every window on all displays that belongs to the Navigator, for the no-guidance
@@ -346,7 +402,7 @@ class SteeringWheelKeyService : AccessibilityService() {
         return windowList.mapNotNull { window ->
             val root = runCatching { window.root }.getOrNull() ?: return@mapNotNull null
             val pkg = runCatching { root.packageName?.toString() }.getOrNull()
-            if (pkg in com.bydmate.app.navdata.NavPackages.GUIDANCE_SOURCES) return@mapNotNull root
+            if (pkg in com.bydmate.app.navdata.NavPackages.A11Y_SOURCES) return@mapNotNull root
             @Suppress("DEPRECATION") runCatching { root.recycle() }
             null
         }

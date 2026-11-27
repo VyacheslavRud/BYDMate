@@ -1236,6 +1236,8 @@
     <string name="auto_act_hud_on">HUD: включить</string>
     <string name="auto_act_hud_off">HUD: выключить</string>
     <string name="hud_not_equipped">На этой машине нет HUD</string>
+    <string name="hud_roundabout">Кольцо</string>
+    <string name="hud_roundabout_exit">%1$d-й съезд</string>
     <string name="auto_act_spoiler_up">Спойлер: поднять</string>
     <string name="auto_act_spoiler_down">Спойлер: опустить</string>
     <string name="auto_act_spoiler_auto">Спойлер: включить авторежим</string>

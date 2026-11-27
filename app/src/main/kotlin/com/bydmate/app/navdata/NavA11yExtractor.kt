@@ -54,6 +54,7 @@ object NavA11yExtractor {
     fun read(root: AccessibilityNodeInfo?): ReadResult {
         if (root == null) return ReadResult.NotNavigator
         val pkg = root.packageName?.toString() ?: return ReadResult.NotNavigator
+        if (pkg in NavPackages.WAZE) return if (NavA11yFeed.wazeFeeds()) WazeAccessibilityReader.read(root) else ReadResult.NotNavigator
         if (pkg !in NavPackages.GUIDANCE_SOURCES) return ReadResult.NotNavigator
         val raw = NavGuidanceParser.RawFields(
             maneuverDesc = descOf(root, "$pkg:id/$MANEUVER_ID"),
@@ -190,6 +191,7 @@ object NavA11yExtractor {
      *  recycled, [root] stays the caller's. */
     internal fun hasGuidanceNodes(root: AccessibilityNodeInfo): Boolean {
         val pkg = runCatching { root.packageName?.toString() }.getOrNull() ?: return false
+        if (pkg in NavPackages.WAZE) return WazeAccessibilityReader.hasRouteAnchor(root)
         return listOf(MANEUVER_ID, DISTANCE_ID, NEXT_STREET_ID, NEXT_MANEUVER_ID, NEXT_DISTANCE_ID).any { id ->
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/$id") }.getOrNull()
             recycleAll(nodes)

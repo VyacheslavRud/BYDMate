@@ -1087,6 +1087,8 @@
     <string name="auto_act_hud_on">HUD: on</string>
     <string name="auto_act_hud_off">HUD: off</string>
     <string name="hud_not_equipped">This car has no HUD</string>
+    <string name="hud_roundabout">Roundabout</string>
+    <string name="hud_roundabout_exit">exit %1$d</string>
     <string name="auto_act_spoiler_up">Spoiler: raise</string>
     <string name="auto_act_spoiler_down">Spoiler: lower</string>
     <string name="auto_act_spoiler_auto">Spoiler: automatic mode on</string>

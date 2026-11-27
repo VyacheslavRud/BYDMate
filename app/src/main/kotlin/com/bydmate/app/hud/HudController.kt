@@ -1,13 +1,16 @@
 package com.bydmate.app.hud
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import com.bydmate.app.R
 import com.bydmate.app.data.vehicle.HelperBootstrap
 import com.bydmate.app.data.vehicle.HelperClient
 import com.bydmate.app.diagnostics.Trace
 import com.bydmate.app.diagnostics.TraceArea
 import com.bydmate.app.navdata.NavA11yFeed
 import com.bydmate.app.navdata.NavGuidanceHub
+import com.bydmate.app.util.appLocalizedContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -65,6 +68,8 @@ class HudController @Inject constructor(
         const val KEY_SUPPORTED = "hud_supported"
         const val KEY_SPEED_SIGN = "hud_speed_sign"
         const val KEY_MODE = "hud_mode"
+        /** Build.FINGERPRINT of a firmware whose gateway refused a frame and took its bare twin. */
+        const val KEY_BARE_FIRMWARE = "hud_bare_firmware"
 
         /** The way hints go to the glass («Способ вывода на стекло»). Way 1 (default, 3.19.0): the
          *  frames alone, the car's navigation status is never raised. Way 2 (3.19.1 + CAN): [HudArming]
@@ -231,8 +236,12 @@ class HudController @Inject constructor(
     private fun startArming(arm: HudArming) {
         arm.beforeDisarm = { channels?.close() }
         arm.afterArm = { channels?.reopen() }
-        arm.start(scope, layoutOwned = { !armingPaused }) { !armingPaused && NavGuidanceHub.snapshot().active }
+        arm.start(scope, layoutOwned = { !armingPaused }) { !armingPaused && wayRouteGuided() }
     }
+
+    /** A route ways 2 and 3 act on: a Waze route was validated with the frames alone, so it raises
+     *  no status and writes no CAN field. */
+    private fun wayRouteGuided(): Boolean = NavGuidanceHub.snapshot().active && !NavGuidanceHub.wazeRoute
 
     /** Ways 2 and 3 only: they write while the arming holds a guided route's status up. */
     private fun startChannels(b: HudSomeIpBridge): HudWayChannels? {
@@ -240,7 +249,7 @@ class HudController @Inject constructor(
         return HudWayChannels(mode(), HudCanChannel(helperClient), b, prefs()) { HudPosition.lastKnown(context) }
             .also { ch ->
                 ch.start(scope, held = { armingPaused }, closed = arming?.closing == true) {
-                    NavGuidanceHub.snapshot().active && arming?.armed == true
+                    wayRouteGuided() && arming?.armed == true
                 }
             }
     }
@@ -341,7 +350,9 @@ class HudController @Inject constructor(
                     NavA11yFeed.enabled = true
                     loop = HudPushLoop(b, speedSignEnabled = { isSpeedSignEnabled() },
                         amap = HudAmapBroadcaster(context),
-                        maneuvers = HudManeuverJournal(prefs()))
+                        maneuvers = HudManeuverJournal(prefs()),
+                        // Every way: it acts only on a refused frame, so a car that draws PNGs never sees it.
+                        bareFallback = bareFallback())
                         .also { it.start(scope) }
                     // Mode 2: the car's navigation status, only while a route is guided; own
                     // coroutine, so a slow or refused write never delays a frame.
@@ -352,6 +363,8 @@ class HudController @Inject constructor(
                 }
                 if (arming == null) restoreLeftover()
                 NavGuidanceHub.hudWay = mode()
+                // A Waze route already on screen sends no event while the car stands: read it once.
+                NavA11yFeed.probeOnce()
                 setStatus(Status.ON, rc = rc)
                 Log.i(TAG, "HUD output active")
             } catch (ce: CancellationException) {
@@ -359,6 +372,41 @@ class HudController @Inject constructor(
                 throw ce
             }
         }
+    }
+
+    /** The push loop's frames without pictures for a gateway that refuses them (Sea Lion 07). */
+    private fun bareFallback() = HudPushLoop.BareFallback(
+        roundaboutLabel = ::roundaboutLabel,
+        remembered = bareFirmwareRemembered(),
+        remember = { prefs().edit().putString(KEY_BARE_FIRMWARE, Build.FINGERPRINT).apply() },
+    )
+
+    /** This firmware took a bare twin before (KEY_BARE_FIRMWARE): a read alone, nothing dropped or
+     *  logged, for HudCheck's frames. */
+    internal fun bareFirmware(): Boolean {
+        val fingerprint = Build.FINGERPRINT ?: return false
+        return prefs().getString(KEY_BARE_FIRMWARE, null) == fingerprint
+    }
+
+    /** This firmware took a bare twin before: its frames go bare from the start. A key another
+     *  firmware wrote (an update since) is dropped, so the first refusal decides again. */
+    private fun bareFirmwareRemembered(): Boolean {
+        val fingerprint = Build.FINGERPRINT ?: return false
+        val kept = prefs().getString(KEY_BARE_FIRMWARE, null) ?: return false
+        if (kept == fingerprint) {
+            Log.i(TAG, "bare frames from the first frame: this firmware refused PNG frames before")
+            return true
+        }
+        prefs().edit().remove(KEY_BARE_FIRMWARE).apply()
+        return false
+    }
+
+    /** "Кольцо" or "Кольцо · 2-й съезд" in the app's language, for the bare frames' f10. Resolved on
+     *  each call: a cached localized context would miss a language switch (LocaleContext). */
+    private fun roundaboutLabel(gaode: Int): String {
+        val lc = context.appLocalizedContext()
+        val ring = lc.getString(R.string.hud_roundabout)
+        return if (gaode in 25..34) "$ring · ${lc.getString(R.string.hud_roundabout_exit, gaode - 24)}" else ring
     }
 
     /** No gateway: with the stock Amap adapter the hints go to the cluster's navigation card (#301),

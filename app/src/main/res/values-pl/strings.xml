@@ -1232,6 +1232,8 @@
     <string name="auto_act_hud_on">HUD: włącz</string>
     <string name="auto_act_hud_off">HUD: wyłącz</string>
     <string name="hud_not_equipped">Ten samochód nie ma HUD</string>
+    <string name="hud_roundabout">Rondo</string>
+    <string name="hud_roundabout_exit">zjazd %1$d</string>
     <string name="auto_act_spoiler_up">Spojler: podnieś</string>
     <string name="auto_act_spoiler_down">Spojler: opuść</string>
     <string name="auto_act_spoiler_auto">Spojler: włącz tryb automatyczny</string>

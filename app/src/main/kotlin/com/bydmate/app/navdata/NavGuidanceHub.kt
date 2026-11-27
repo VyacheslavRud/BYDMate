@@ -21,7 +21,9 @@ import com.bydmate.app.diagnostics.TraceArea
  *    one or more, drops the held one at once too (#294); a rounding step never doubles it;
  *  - a Navigator-window read WITHOUT guidance widgets ends nothing, as in the donor: on some
  *    cars the window loses its widgets mid-route (issue #199), so only silence ends a route;
- *  - a read whose widgets are there but carry no text keeps the route alive (keepAlive).
+ *  - a read whose widgets are there but carry no text keeps the route alive (keepAlive);
+ *  - Waze is the exception: its window without the route bar, read twice 4 s apart, ends the
+ *    route it fed (endWithoutRoute); its icon-read arrow is a hint that only replaces the maneuver.
  *
  *  A route's start and end are one HUD trace line each, the end followed by one route-summary
  *  line of [NavRouteStats] counters: reads and frames are counted, never traced one by one. */
@@ -104,8 +106,15 @@ object NavGuidanceHub {
      *  read: only then [MANEUVER_TIMEOUT_MS] applies (#301). */
     private var maneuverExpiryArmed = false
 
-    /** The HUD way (1..3) the output runs, 0 while it is off: for the route-summary line only. */
+    /** The HUD way (1..3) the output runs, 0 while it is off: for the route-summary line and
+     *  NavA11yFeed.wazeFeeds. */
     @Volatile var hudWay: Int = 0
+
+    /** The active route is Waze's (NavA11yFeed): only the SOME/IP frames act on it, never ways 2/3 or
+     *  Channel A. Set from the read that starts a route, then by any Waze read [update] takes, and held
+     *  until the route ends; cleared by a route a notification starts. */
+    @Volatile var wazeRoute: Boolean = false
+        private set
 
     /** [hudWay] label of the gateway-less path (#301, Amap adapter to the cluster card); not a way from settings. */
     const val WAY_AMAP_CLUSTER = 10
@@ -198,7 +207,9 @@ object NavGuidanceHub {
             data.maneuverGaode, data.distanceMeters, source, nowMs,
         )
         maneuverExpiryArmed = data.maneuverGaode <= 0
-        if (!prev.active) {
+        // The drops above keep `active`: this read starts a route.
+        val started = !prev.active
+        if (started) {
             Log.i(TAG, "guidance active (source=$source)")
             traceOn(source, nowMs)
         } else {
@@ -220,11 +231,18 @@ object NavGuidanceHub {
             speedLimitMs = if (data.speedLimit > 0) nowMs else prev.speedLimitMs,
             lastUpdateMs = nowMs,
         )
+        noteWazeRead(started, data.waze)
         if (source == Source.A11Y) {
             lastA11yMs = nowMs
             lastA11yUndescribed = data.maneuverUndescribed
             noteNotifManeuverLane()
         }
+    }
+
+    /** [wazeRoute] after an [update]: taken from the read that [started] the route, then held for the
+     *  whole route once a Waze read joined it, so alternating Yandex reads do not flip ways 2/3. */
+    private fun noteWazeRead(started: Boolean, waze: Boolean) {
+        wazeRoute = if (started) waze else wazeRoute || waze
     }
 
     /**
@@ -252,6 +270,7 @@ object NavGuidanceHub {
         val prev = current
         if (!prev.active) {
             Log.i(TAG, "guidance active (source=NOTIFICATION)")
+            wazeRoute = false
             traceOn(Source.NOTIFICATION, nowMs)
         } else {
             stats.refreshed(nowMs - prev.lastUpdateMs)
@@ -397,6 +416,51 @@ object NavGuidanceHub {
         traceOff(OFF_NOTIF_GRACE, s, nowMs)
     }
 
+    /** Waze's arrow read from its icon (WazeVisualFeed) while a route is active: replaces the held
+     *  maneuver and touches no other field, so liveness and the #294 next street stay with the text
+     *  reads. A ring keeps a held numbered exit, whose number pixels cannot read. True when the held
+     *  code changed. */
+    @Synchronized
+    fun updateManeuverHint(maneuverGaode: Int, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val s = snapshot(nowMs)
+        // Never into a route Waze did not feed: its fields go to ways 2/3's CAN writes.
+        if (maneuverGaode <= 0 || !s.active || !wazeRoute) return false
+        val code = if (maneuverGaode == NavManeuverCodes.GAODE_ROUNDABOUT_ENTER && s.maneuverGaode in 25..34) {
+            s.maneuverGaode
+        } else {
+            maneuverGaode
+        }
+        countRead(s, code, 0)
+        current = s.copy(
+            maneuverGaode = code, maneuverGaodeMs = nowMs, maneuverSource = SOURCE_VISUAL,
+            maneuverRaw = NavManeuverRaw.name(SOURCE_VISUAL, code.toString()),
+        )
+        return code != s.maneuverGaode
+    }
+
+    /** Drops an arrow [updateManeuverHint] set, for the [reason] logged; a maneuver read from text
+     *  stays. */
+    @Synchronized
+    fun clearManeuverHint(reason: String) {
+        val s = current
+        if (s.maneuverGaode <= 0 || s.maneuverSource != SOURCE_VISUAL) return
+        Log.i(TAG, "maneuver dropped: $reason (held=${s.maneuverGaode} from $SOURCE_VISUAL)")
+        if (s.active) stats.drops++
+        current = s.copy(maneuverGaode = 0, maneuverPng = null, maneuverSource = "", maneuverRaw = "")
+    }
+
+    /** Waze (WazeVisualFeed): its window has shown no route bar since [sinceMs], read again at least
+     *  4 s later. Ends the route unless a source refreshed it after [sinceMs]: Waze shows its map
+     *  without the bar once a route is cancelled or reached. */
+    @Synchronized
+    fun endWithoutRoute(sinceMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        val s = snapshot(nowMs)
+        if (!s.active || s.lastUpdateMs > sinceMs) return
+        current = deactivated(s)
+        Log.i(TAG, "guidance inactive: Waze shows no route")
+        traceOff(OFF_NO_ROUTE, s, nowMs)
+    }
+
     // Counters fed from outside the hub. Each counts only while a route is active, so a finished
     // route's counters stay as they were until the next route starts.
 
@@ -480,9 +544,13 @@ object NavGuidanceHub {
         gatewaylessClusterPath = false
         lastA11yUndescribed = false
         notifManeuverLane = false
+        wazeRoute = false
         stats.reset(0L)
     }
 
     private const val OFF_SILENCE = "silence-90s"
     private const val OFF_NOTIF_GRACE = "notif-grace"
+    private const val OFF_NO_ROUTE = "waze-no-route"
+    /** [Snapshot.maneuverSource] of an arrow read from Waze's icon. */
+    internal const val SOURCE_VISUAL = "visual"
 }

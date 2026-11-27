@@ -50,6 +50,14 @@ android {
     }
 
     buildTypes {
+        // The personal car build (./gradlew :app:assembleDev): debug as is, installed as
+        // com.bydmate.app.dev, the package the car already runs, so it updates in place and keeps
+        // its data, settings and permissions. Tests and CI stay on debug (com.bydmate.app).
+        create("dev") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true

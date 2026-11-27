@@ -1081,6 +1081,8 @@
     <string name="auto_act_hud_on">HUD: ligar</string>
     <string name="auto_act_hud_off">HUD: desligar</string>
     <string name="hud_not_equipped">Este carro não tem HUD</string>
+    <string name="hud_roundabout">Rotatória</string>
+    <string name="hud_roundabout_exit">%1$dª saída</string>
     <string name="auto_act_spoiler_up">Spoiler: levantar</string>
     <string name="auto_act_spoiler_down">Spoiler: baixar</string>
     <string name="auto_act_spoiler_auto">Spoiler: ligar modo automático</string>

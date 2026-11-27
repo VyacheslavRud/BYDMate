@@ -128,6 +128,9 @@ class HudCheck @Inject constructor(
         /** Step 4's services with their start rc, in start order; the restore stops each. */
         val lmcnServices = LinkedHashMap<Long, Int>()
         var lmcnRouteId = 0L
+        /** Steps 1 and 2 send only the bare twin: the gateway refused a PNG frame (rc=1) and took the
+         *  twin, or this firmware did so on the product's route before ([HudController.bareFirmware]). */
+        var bare = hudController.bareFirmware()
     }
 
     /** Starts a check unless one runs; the outcome lands in [state]. */
@@ -221,6 +224,7 @@ class HudCheck @Inject constructor(
 
         _state.value = State.Step(1)
         openGateway(run, gateway)
+        if (run.bare) log("hudprobe: bare frames from the first frame: this firmware refused PNG frames before")
         val step1 = frames(run, 1, MARKER_1, "BYDMATE 1", recheck = false)
         logSomeIpStep(1, armed = false, run.startRc, step1, MARKER_1)
 
@@ -320,12 +324,17 @@ class HudCheck @Inject constructor(
             totalDistMeters = 0, speedLimit = 0, maneuverIconPng = HudIconLoader.iconFor(GAODE_TURN),
             speedSignPng = null,
         )
+        // HudPushLoop.bareFrame's field set: no PNG in f7/f8, the twin a refusing gateway draws.
+        val bareFrame = HudProtobufBuilder.buildFrameSafe(
+            maneuverGaode = GAODE_TURN, distanceMeters = marker, road = road, etaString = null,
+            totalDistMeters = 0, speedLimit = 0, maneuverIconPng = null, speedSignPng = null,
+        )
         var elapsedMs = 0L
         var sinceCheckMs = 0L
         while (elapsedMs < stepMs) {
             watchGuidance(step)
             run.sink?.let { sink ->
-                val rc = runCatching { sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, frame) }.getOrDefault(HudSomeIpBridge.THREW)
+                val rc = fire(run, sink, step, frame, bareFrame)
                 rcs[rc] = (rcs[rc] ?: 0) + 1
             }
             delay(HudPushLoop.PERIOD_MS)
@@ -338,6 +347,23 @@ class HudCheck @Inject constructor(
             }
         }
         return rcs
+    }
+
+    /** One tick's frame and the rc it counts, as HudPushLoop sends: the [bare] twin once [Run.bare]
+     *  is set; otherwise the [full] frame, and when the gateway refuses it (rc=1) the twin in the same
+     *  tick, whose rc counts. A twin taken sets [Run.bare], which step 2 keeps. */
+    private fun fire(run: Run, sink: HudEventSink, step: Int, full: ByteArray, bare: ByteArray): Int {
+        fun send(frame: ByteArray) =
+            runCatching { sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, frame) }.getOrDefault(HudSomeIpBridge.THREW)
+        if (run.bare) return send(bare)
+        val rc = send(full)
+        if (rc != RC_REFUSED) return rc
+        val bareRc = send(bare)
+        if (bareRc == 0) {
+            run.bare = true
+            log("hudprobe: step=$step full frame refused rc=$rc, bare frame taken: bare frames from now on")
+        }
+        return bareRc
     }
 
     /** Step 4: OpenBYD's keep-alive, the whole family set every 200 ms with a left turn at 444 m,
@@ -437,8 +463,9 @@ class HudCheck @Inject constructor(
         runCatching { stopLmcn(run) }.onFailure { log("hudprobe: lmcn stop failed ${it.javaClass.simpleName}") }
         // The route's frames and arming are the projection's now: no clear frame under them, no
         // closing of the status they hold; its first arm takes the kept as-found. Without a
-        // running projection nobody would ever close them, so the full restore runs.
-        val handOver = routeStep != null && hudController.armingLive
+        // running projection nobody would ever close them, so the full restore runs. Nor is a Waze
+        // route handed over: ways 2 and 3 never arm or disarm on it (HudController.wayRouteGuided).
+        val handOver = routeStep != null && hudController.armingLive && !NavGuidanceHub.wazeRoute
         if (!handOver) {
             run.sink?.let { sink -> runCatching { sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, HudProtobufBuilder.buildClearFrame(0)) } }
         }
@@ -497,7 +524,8 @@ class HudCheck @Inject constructor(
         while (waitedMs < DEFERRED_RETRY_MS) {
             delay(GUIDANCE_LOOK_MS)
             waitedMs += GUIDANCE_LOOK_MS
-            if (hudController.armingLive && guidanceActive()) {
+            // A Waze route is not taken by the product's arming either (see restore).
+            if (hudController.armingLive && guidanceActive() && !NavGuidanceHub.wazeRoute) {
                 log("hudprobe: layout retry ended by a route, as-found kept")
                 return true
             }
@@ -570,6 +598,8 @@ class HudCheck @Inject constructor(
         private const val COUNTER_MASK = 0xFF
         /** A plain turn arrow for the SOME/IP steps (gaode code, f28 draws its chevron). */
         private const val GAODE_TURN = 2
+        /** The gateway's answer to a frame it refuses (a PNG in f7/f8 on the Sea Lion 07). */
+        private const val RC_REFUSED = 1
         /** Our own gateway binding may retry for over a minute; the check cannot wait that long. */
         private const val BIND_TIMEOUT_MS = 15_000L
         /** How often the CAN step looks for a route between its 5 s re-sends. */

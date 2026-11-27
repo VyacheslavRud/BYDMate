@@ -15,6 +15,8 @@ data class NavGuidance(
     val roadIsNextStreet: Boolean = true,
     /** True when the maneuver node is on screen but carries no description (#325, Navigator 24.x). */
     val maneuverUndescribed: Boolean = false,
+    /** Read from Waze's window (WazeAccessibilityReader). */
+    val waze: Boolean = false,
 )
 
 /** Pure parsers: raw Navigator widget strings -> NavGuidance. Shared by the a11y

@@ -152,7 +152,7 @@ fun DashboardScreen(
                 val contentMinHeight = with(density) { (constraints.maxHeight + glowRoomPx).toDp() }
                 // Ghost car background
                 Image(
-                    painter = painterResource(R.drawable.leopard3),
+                    painter = painterResource(R.drawable.nav_byd_sealion_7),
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()

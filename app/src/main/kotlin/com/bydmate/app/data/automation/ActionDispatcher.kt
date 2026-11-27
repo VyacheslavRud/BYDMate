@@ -1368,6 +1368,11 @@ class ActionDispatcher @Inject @Suppress("LongParameterList") constructor( // Hi
     ): Boolean {
         val root = com.bydmate.app.cluster.SteeringWheelKeyService.instance?.findNavigatorRoot()
             ?: return false
+        // «Поехали» is the Yandex Navigator's: a Waze window, found only without one, is never pressed.
+        if (root.packageName?.toString() !in NavPackages.GUIDANCE_SOURCES) {
+            @Suppress("DEPRECATION") runCatching { root.recycle() }
+            return false
+        }
         return try {
             block(root)
         } finally {

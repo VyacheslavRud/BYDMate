@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.bydmate.app.cluster.SteeringWheelKeyService
+import com.bydmate.app.hud.HudController
 
 /** Passive a11y event feed: Navigator window events -> NavGuidanceHub.
  *  Gated by [enabled] (set by HudController) so that users without the HUD feature
@@ -46,8 +47,11 @@ object NavA11yFeed {
                 timerKeptAlive = false
                 resetTimer(start = true)
             }
-            // A blind spell does not outlive the feed it was seen by.
-            if (value != field) NavGuidanceHub.a11yBlind(false)
+            // A blind spell does not outlive the feed it was seen by; nor does a Waze icon reading.
+            if (value != field) {
+                NavGuidanceHub.a11yBlind(false)
+                WazeVisualFeed.reset()
+            }
             field = value
             if (!value) resetTimer(start = false)
         }
@@ -76,6 +80,12 @@ object NavA11yFeed {
     @Volatile private var timerKeptAlive = false
     // Main-looper handler of the current enable; a tick from an older one stops itself.
     @Volatile private var timer: Handler? = null
+    // The read at the end of a debounce window a Waze event fell into ([deferWazeRead]); posted on
+    // [timer], so switching the feed off (resetTimer) drops it.
+    private val trailingWazeRead = Runnable {
+        if (!enabled || !wazeFeeds()) return@Runnable
+        readWazeWindow(timerService() ?: return@Runnable, "event")
+    }
 
     /** Where timer reads get the window from; the live a11y service in production. */
     internal var timerService: () -> SteeringWheelKeyService? = { SteeringWheelKeyService.instance }
@@ -83,7 +93,13 @@ object NavA11yFeed {
     fun onEvent(service: SteeringWheelKeyService, event: AccessibilityEvent?) {
         if (!enabled) return
         val nowMs = System.currentTimeMillis()
-        if (!shouldProcess(event?.packageName?.toString(), event?.eventType ?: 0, nowMs, lastProcessMs)) return
+        val pkg = event?.packageName?.toString()
+        val eventType = event?.eventType ?: 0
+        if (!shouldProcess(pkg, eventType, nowMs, lastProcessMs)) {
+            deferWazeRead(pkg, eventType, nowMs)
+            return
+        }
+        timer?.removeCallbacks(trailingWazeRead)
         lastProcessMs = nowMs
         timerKeptAlive = false
         // An unreachable window says NOTHING about the route: the navigator may be
@@ -92,7 +108,8 @@ object NavA11yFeed {
         // really closed is caught reader-side: ACTIVE_TIMEOUT_MS drops active when no
         // source refreshes, MANEUVER_TIMEOUT_MS expires the arrow, and the notification
         // lane's removal grace deactivates too.
-        val root = runCatching { service.findNavigatorRoot() }.getOrNull()
+        val root = runCatching { service.findNavigatorRoot(preferWaze = pkg in NavPackages.WAZE) }.getOrNull()
+            ?.let { ownWindow(pkg, it) }
             ?: run {
                 val readViaSource = readViaEventSource(event, nowMs)
                 if (readViaSource) {
@@ -136,6 +153,42 @@ object NavA11yFeed {
         }
     }
 
+    /** A Waze event the debounce dropped: one read at the end of its window, so a street line or an
+     *  icon Waze changes right after the distance does not wait for the 5 s timer. A later dropped
+     *  event moves it, a processed one cancels it. */
+    private fun deferWazeRead(pkg: String?, eventType: Int, nowMs: Long) {
+        if (pkg !in NavPackages.WAZE || !wazeFeeds() || eventType == 0) return
+        val waitMs = lastProcessMs + DEBOUNCE_MS - nowMs
+        if (lastProcessMs <= 0L || waitMs <= 0L) return
+        val handler = timer ?: return
+        handler.removeCallbacks(trailingWazeRead)
+        handler.postDelayed(trailingWazeRead, waitMs.coerceAtMost(DEBOUNCE_MS))
+    }
+
+    /** One read when the HUD output starts (HudController) or the a11y service connects: a Waze route
+     *  already on screen sends no event while the car stands, and the timer reads only an active route. */
+    internal fun probeOnce() {
+        Handler(Looper.getMainLooper()).post {
+            if (!enabled || !wazeFeeds()) return@post
+            readWazeWindow(timerService() ?: return@post, "probe")
+        }
+    }
+
+    /** A read outside an event ([trailingWazeRead], [probeOnce]) of Waze's window only: a Yandex window
+     *  found instead is left alone, so Yandex is read on its own events and the timer alone. */
+    private fun readWazeWindow(service: SteeringWheelKeyService, src: String) {
+        val root = runCatching { service.findNavigatorRoot(preferWaze = true) }.getOrNull() ?: return
+        if (runCatching { root.packageName?.toString() }.getOrNull() !in NavPackages.WAZE) {
+            @Suppress("DEPRECATION")
+            runCatching { root.recycle() }
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        lastProcessMs = nowMs
+        timerKeptAlive = false
+        readWindow(root, nowMs, src, service)
+    }
+
     /** Reads a reachable navigator [root] into the hub and recycles it: widgets with text =
      *  guidance; widgets without text only keep the route alive, as in the donor; a navigator
      *  without them changes nothing (issue #199). Both of the latter are traced. True when
@@ -151,7 +204,9 @@ object NavA11yFeed {
         try {
             return when (val result = NavA11yExtractor.read(root)) {
                 is NavA11yExtractor.ReadResult.Guidance -> {
+                    WazeVisualFeed.beforeGuidance(root, result.data, nowMs)
                     feedGuidance(root, result.data, nowMs, src)
+                    WazeVisualFeed.afterGuidance(service, root, result.data, nowMs)
                     true
                 }
                 is NavA11yExtractor.ReadResult.NoGuidance -> {
@@ -159,6 +214,7 @@ object NavA11yFeed {
                     NavGuidanceHub.countA11yNoGuidance()
                     if (kept) NavGuidanceHub.keepAlive(nowMs)
                     traceNoGuidance(root, nowMs, src, service, kept)
+                    WazeVisualFeed.afterNoGuidance(service, root, kept, nowMs)
                     false
                 }
                 is NavA11yExtractor.ReadResult.NotNavigator -> false
@@ -176,6 +232,16 @@ object NavA11yFeed {
         dumpTreeOnManeuverChange(root, data.maneuverGaode, nowMs)
         logUnknownManeuver(root, data, nowMs)
         traceGuidanceAgain(src, nowMs)
+    }
+
+    /** [root] unless a Yandex event found only a Waze window: then null (the node recycled), so the
+     *  event-source fallback runs as without Waze (#134). */
+    private fun ownWindow(eventPkg: String?, root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (eventPkg !in NavPackages.GUIDANCE_SOURCES) return root
+        if (runCatching { root.packageName?.toString() }.getOrNull() !in NavPackages.WAZE) return root
+        @Suppress("DEPRECATION")
+        runCatching { root.recycle() }
+        return null
     }
 
     /** Drops the current enable's timer; [start] posts a fresh one. */
@@ -352,8 +418,14 @@ object NavA11yFeed {
     fun shouldTimerRead(enabled: Boolean, guidanceActive: Boolean, nowMs: Long, lastMs: Long): Boolean =
         enabled && guidanceActive && nowMs - lastMs >= TIMER_READ_MS
 
-    /** Pure gate, unit-tested separately from the framework-bound onEvent. */
+    /** Waze feeds the hub only while the SOME/IP gateway output runs (ways 1..3), the output it was
+     *  validated with: the gateway-less cluster card never takes a Waze route. */
+    internal fun wazeFeeds(): Boolean = NavGuidanceHub.hudWay in HudController.MODE_GLASS_ONLY..HudController.MODE_LMCN
+
+    /** Pure gate, unit-tested separately from the framework-bound onEvent. Waze changes its route
+     *  bar under any event type, so every one of its types is let through while it feeds ([wazeFeeds]). */
     fun shouldProcess(pkg: String?, eventType: Int, nowMs: Long, lastMs: Long): Boolean {
+        if (pkg != null && pkg in NavPackages.WAZE) return wazeFeeds() && eventType != 0 && nowMs - lastMs >= DEBOUNCE_MS
         if (pkg == null || pkg !in NavPackages.GUIDANCE_SOURCES) return false
         if (eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return false
