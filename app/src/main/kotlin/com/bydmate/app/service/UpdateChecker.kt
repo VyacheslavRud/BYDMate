@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
+import com.bydmate.app.BuildConfig
 import com.bydmate.app.R
 import com.bydmate.app.util.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,9 @@ class UpdateChecker @Inject constructor(
 ) {
     companion object {
         private const val GITHUB_API = "https://api.github.com/repos/AndyShaman/BYDMate/releases/latest"
+        /** The package the releases above install. Any other build (the car's dev build,
+         *  com.bydmate.app.dev) would get a second, separate app from them, so it never looks. */
+        private const val RELEASE_APPLICATION_ID = "com.bydmate.app"
         private const val PREFS_NAME = "update_prefs"
         private const val KEY_LAST_CHECK = "last_check"
         private const val KEY_AUTO_CHECK = "auto_check_enabled"
@@ -57,7 +61,10 @@ class UpdateChecker @Inject constructor(
         val releaseNotes: String
     )
 
-    suspend fun checkForUpdate(context: Context, forceCheck: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(context: Context, forceCheck: Boolean = false): UpdateInfo? =
+        if (BuildConfig.APPLICATION_ID == RELEASE_APPLICATION_ID) fetchUpdate(context, forceCheck) else null
+
+    private suspend fun fetchUpdate(context: Context, forceCheck: Boolean): UpdateInfo? = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val lastCheck = prefs.getLong(KEY_LAST_CHECK, 0)
         val now = System.currentTimeMillis()

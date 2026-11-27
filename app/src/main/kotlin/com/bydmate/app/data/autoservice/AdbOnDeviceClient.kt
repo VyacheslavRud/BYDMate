@@ -2,6 +2,7 @@ package com.bydmate.app.data.autoservice
 
 import android.content.Context
 import android.util.Log
+import com.bydmate.app.BuildConfig
 import com.bydmate.app.helper.ShellUser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -301,8 +302,9 @@ class AdbOnDeviceClientImpl @Inject constructor(
                 """-f 0x01000000 --es opt_name set_default_data --es apn_type [a-z_]+)$"""
         )
 
-        // Narrow whitelist for the two self-grants — only our own package.
-        private val PACKAGE_NAME_REGEX = Regex("""^com\.bydmate\.app$""")
+        // Narrow whitelist for the two self-grants — only our own package (com.bydmate.app.dev
+        // in the car's dev build).
+        private val PACKAGE_NAME_REGEX = Regex("^" + Regex.escape(BuildConfig.APPLICATION_ID) + "$")
 
         // Spawn token shape — alphanumeric only, so it can never break out of the spawn
         // command line. HelperBootstrap generates 32 hex characters.
