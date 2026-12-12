@@ -14,6 +14,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** Downloads and unpacks a TTS voice archive, selected by [TtsVoice.modelDirId]
  *  (several voices can share one archive/dir -- see [TtsVoiceEngine.VITS_MULTI]).
@@ -28,6 +29,8 @@ class TtsModelManager(
     private fun baseDir(modelDirId: String) = File(context.filesDir, "tts/$modelDirId")
 
     private fun stagingDir(modelDirId: String) = File(context.filesDir, "tts/.staging-$modelDirId")
+
+    private fun backupDir(modelDirId: String) = File(context.filesDir, "tts/$modelDirId.old")
 
     private fun stressStagingDir(modelDirId: String) = File(context.filesDir, "tts/.staging-$modelDirId-stress")
 
@@ -55,6 +58,16 @@ class TtsModelManager(
 
     fun isReady(voice: TtsVoice): Boolean = isComplete(baseDir(voice.modelDirId), voice.engine)
 
+    /** Revision of the archive unpacked in [dir]; installs from before revisions carry no
+     *  mark and hold revision 1. */
+    private fun installedRevision(dir: File): Int =
+        File(dir, REVISION_FILE).takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 1
+
+    /** True when [voice] is on disk and still speaks, but from an older archive than
+     *  [TtsVoice.archiveRevision]: its new archive should be fetched over it. */
+    fun isOutdated(voice: TtsVoice): Boolean =
+        isReady(voice) && installedRevision(baseDir(voice.modelDirId)) < voice.archiveRevision
+
     /** Serializes all disk mutations of the model dir: a delete can never
      *  interleave with download's commit (unpack) section, so a cancelled
      *  download cannot recreate a dir the user just deleted. */
@@ -64,6 +77,7 @@ class TtsModelManager(
         diskMutex.withLock {
             baseDir(modelDirId).deleteRecursively()
             stagingDir(modelDirId).deleteRecursively()
+            backupDir(modelDirId).deleteRecursively()
         }
     }
 
@@ -72,7 +86,10 @@ class TtsModelManager(
             runCatching {
                 val tmp = File(context.cacheDir, "tts-${voice.modelDirId}.tar.bz2")
                 try {
-                    http.newCall(Request.Builder().url(voice.url).build()).execute().use { resp ->
+                    val downloadHttp = http.newBuilder()
+                        .readTimeout(60, TimeUnit.SECONDS)
+                        .build()
+                    downloadHttp.newCall(Request.Builder().url(voice.url).build()).execute().use { resp ->
                         if (!resp.isSuccessful) error("HTTP ${resp.code}")
                         val body = resp.body ?: error("empty response body")
                         val total = body.contentLength()
@@ -101,11 +118,9 @@ class TtsModelManager(
                         try {
                             untarFlatten(tmp, staging)
                             check(isComplete(staging, voice.engine)) { "unpack produced incomplete model dir" }
-                            // Atomic publish: the final dir only ever appears as a
-                            // fully verified unpack, so a process kill mid-unpack can
-                            // never leave a dir that isReady() accepts.
-                            target.deleteRecursively()
-                            check(staging.renameTo(target)) { "failed to publish staged model" }
+                            File(staging, REVISION_FILE).writeText(voice.archiveRevision.toString())
+                            // Swap via .old backup so a failed rename keeps the working voice.
+                            publishStaged(staging, target, backupDir(voice.modelDirId))
                         } catch (t: Throwable) {
                             staging.deleteRecursively()
                             throw t
@@ -119,6 +134,19 @@ class TtsModelManager(
                 }
             }.onFailure { if (it is CancellationException) throw it }
         }
+
+    private fun publishStaged(staging: File, target: File, backup: File) {
+        backup.deleteRecursively()
+        val hadTarget = target.exists()
+        if (hadTarget) {
+            check(target.renameTo(backup)) { "failed to move existing model aside" }
+        }
+        if (!staging.renameTo(target)) {
+            if (hadTarget) backup.renameTo(target)
+            error("failed to publish staged model")
+        }
+        backup.deleteRecursively()
+    }
 
     /** Supertonic archives (k2-fsa upstream) ship no stress dictionary; fetches our
      *  stress.tsv release asset into the voice dir so UPPERCASE stress marking works.
@@ -208,6 +236,8 @@ class TtsModelManager(
         const val DEFAULT_VOICE_ID = "dmitri"
         internal const val STRESS_DICT_URL = "https://github.com/AndyShaman/BYDMate/releases/download/tts-voices-v1/stress-ru.tar.bz2"
         internal const val STRESS_DICT_FILE = "stress.tsv"
+        /** Holds [TtsVoice.archiveRevision] of the unpacked archive (see isOutdated). */
+        private const val REVISION_FILE = "archive-revision"
         /** Sanity floor for a freshly downloaded dictionary: the real ru asset is ~11.9 MB /
          *  529k lines (tts-voices-v1), so anything far smaller is a truncated or wrong asset
          *  and must not be renamed into place (see ensureStressDict). */

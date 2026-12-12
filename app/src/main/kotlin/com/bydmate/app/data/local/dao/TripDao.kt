@@ -66,7 +66,9 @@ interface TripDao {
         SELECT COALESCE(SUM(distance_km), 0.0) as totalKm,
                COALESCE(SUM(kwh_consumed), 0.0) as totalKwh,
                COUNT(*) as tripCount,
-               COALESCE(SUM(cost), 0.0) as totalCost
+               COALESCE(SUM(cost), 0.0) as totalCost,
+               COALESCE(SUM(fuel_liters), 0.0) as totalFuelLiters,
+               COALESCE(SUM(fuel_cost), 0.0) as totalFuelCost
         FROM trips
         WHERE start_ts >= :from AND start_ts <= :to
     """)
@@ -161,18 +163,49 @@ interface TripDao {
                COUNT(CASE WHEN start_ts < :from AND COALESCE(distance_km, 0) > 0 THEN 1 END) AS straddlingTripCount,
                COALESCE(SUM(CASE WHEN start_ts >= :sessionStart AND COALESCE(distance_km, 0) > 0 THEN COALESCE(distance_km, 0) ELSE 0 END), 0.0) AS landedSessionKm,
                COALESCE(SUM(CASE WHEN start_ts >= :sessionStart AND COALESCE(distance_km, 0) > 0 THEN COALESCE(kwh_consumed, 0) ELSE 0 END), 0.0) AS landedSessionKwh,
-               COALESCE(SUM(CASE WHEN start_ts >= :sessionStart AND COALESCE(distance_km, 0) > 0 AND end_ts IS NOT NULL THEN end_ts - start_ts ELSE 0 END), 0) AS landedSessionMs
+               COALESCE(SUM(CASE WHEN start_ts >= :sessionStart AND COALESCE(distance_km, 0) > 0 AND end_ts IS NOT NULL THEN end_ts - start_ts ELSE 0 END), 0) AS landedSessionMs,
+               COALESCE(SUM(CASE
+                   WHEN COALESCE(distance_km, 0) > 0 AND exterior_temp IS NOT NULL AND exterior_temp_end IS NOT NULL THEN (exterior_temp + exterior_temp_end) / 2.0
+                   WHEN COALESCE(distance_km, 0) > 0 AND exterior_temp IS NOT NULL THEN CAST(exterior_temp AS REAL)
+                   WHEN COALESCE(distance_km, 0) > 0 AND exterior_temp_end IS NOT NULL THEN CAST(exterior_temp_end AS REAL)
+                   ELSE 0.0
+               END), 0.0) AS tempSum,
+               COUNT(CASE
+                   WHEN COALESCE(distance_km, 0) > 0 AND (exterior_temp IS NOT NULL OR exterior_temp_end IS NOT NULL) THEN 1
+               END) AS tempCount,
+               COALESCE(SUM(CASE
+                   WHEN start_ts < :from AND COALESCE(distance_km, 0) > 0 AND exterior_temp IS NOT NULL AND exterior_temp_end IS NOT NULL THEN (exterior_temp + exterior_temp_end) / 2.0
+                   WHEN start_ts < :from AND COALESCE(distance_km, 0) > 0 AND exterior_temp IS NOT NULL THEN CAST(exterior_temp AS REAL)
+                   WHEN start_ts < :from AND COALESCE(distance_km, 0) > 0 AND exterior_temp_end IS NOT NULL THEN CAST(exterior_temp_end AS REAL)
+                   ELSE 0.0
+               END), 0.0) AS straddlingTempSum,
+               COUNT(CASE
+                   WHEN start_ts < :from AND COALESCE(distance_km, 0) > 0 AND (exterior_temp IS NOT NULL OR exterior_temp_end IS NOT NULL) THEN 1
+               END) AS straddlingTempCount
         FROM trips WHERE COALESCE(end_ts, start_ts) >= :from
         """
     )
     fun observeCounterStats(from: Long, sessionStart: Long): Flow<TripCounterStats>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM trips WHERE start_ts >= :from AND start_ts <= :to " +
+            "AND distance_km > :minKm AND distance_km < :maxKm)",
+    )
+    fun observeHasDrivingTripInRange(
+        from: Long,
+        to: Long,
+        minKm: Double,
+        maxKm: Double = 50_000.0,
+    ): Flow<Boolean>
 }
 
 data class TripSummary(
     val totalKm: Double,
     val totalKwh: Double,
     val tripCount: Int = 0,
-    val totalCost: Double = 0.0
+    val totalCost: Double = 0.0,
+    val totalFuelLiters: Double = 0.0,
+    val totalFuelCost: Double = 0.0,
 )
 
 data class TripCounterStats(
@@ -203,4 +236,12 @@ data class TripCounterStats(
     val landedSessionKwh: Double,
     /** Duration ms from driving rows already landed for the current live session. */
     val landedSessionMs: Long,
+    /** Sum of per-trip mean outside temperatures (°C) across driving rows with a recorded temp. */
+    val tempSum: Double = 0.0,
+    /** Number of driving rows contributing to [tempSum]. */
+    val tempCount: Int = 0,
+    /** Same as [tempSum], restricted to straddling driving rows (start_ts < from). */
+    val straddlingTempSum: Double = 0.0,
+    /** Number of straddling driving rows contributing to [straddlingTempSum]. */
+    val straddlingTempCount: Int = 0,
 )

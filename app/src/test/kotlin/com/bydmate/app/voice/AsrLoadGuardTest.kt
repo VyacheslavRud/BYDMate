@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -143,5 +144,35 @@ class AsrLoadGuardTest {
         assertTrue(AsrLoadGuard(ttsPrefs).isTripped())
         // ASR guard (uses "asr_load_guard") is unaffected
         assertFalse(reborn().isTripped())
+    }
+
+    @Test fun `tripped recognizer remembers last spec id across process restart and clears on reset`() {
+        assertEquals(AsrModelSpec.CANARY_ES, AsrModelSpec.byId(AsrModelSpec.CANARY_ES.id))
+        assertNull(AsrModelSpec.byId("no-such-spec"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("asr_load_guard", Context.MODE_PRIVATE)
+        guard.noteLoadBegin(AsrLoadGuard.ARTIFACT_RECOGNIZER, AsrModelSpec.CANARY_ES.id)
+        guard.noteLoadBegin(AsrLoadGuard.ARTIFACT_RECOGNIZER, AsrModelSpec.CANARY_ES.id)
+
+        val fresh = AsrLoadGuard(prefs)
+        assertTrue(fresh.isTripped())
+        assertEquals(AsrModelSpec.CANARY_ES.id, fresh.lastRecognizerSpecId())
+
+        fresh.reset()
+        assertNull(fresh.lastRecognizerSpecId())
+    }
+
+    @Test fun `vad-only trip after single interrupted recognizer does not report recognizer tripped`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("asr_load_guard", Context.MODE_PRIVATE)
+        guard.noteLoadBegin(AsrLoadGuard.ARTIFACT_RECOGNIZER, AsrModelSpec.CANARY_ES.id)
+        guard.noteLoadBegin(AsrLoadGuard.ARTIFACT_VAD)
+        guard.noteLoadBegin(AsrLoadGuard.ARTIFACT_VAD)
+
+        val fresh = AsrLoadGuard(prefs)
+        assertTrue(fresh.isTripped())
+        assertFalse(fresh.isRecognizerTripped())
+        assertNull(fresh.lastRecognizerSpecId())
     }
 }

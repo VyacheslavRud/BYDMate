@@ -1,6 +1,9 @@
 package com.bydmate.app.agent
 
 import com.bydmate.app.data.repository.SettingsRepository
+import com.bydmate.app.voice.AgentIdentity
+import com.bydmate.app.voice.AgentPersona
+import com.bydmate.app.voice.VoiceLanguage
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -39,10 +42,14 @@ class AgentOrchestratorFillerTest {
     private val repo = mockk<SettingsRepository>()
     private var clock = 1_000_000L
 
-    private fun orchestrator(backend: AgentBackend, lines: MutableList<String> = mutableListOf()): AgentOrchestrator {
+    private fun orchestrator(
+        backend: AgentBackend,
+        lines: MutableList<String> = mutableListOf(),
+        identity: () -> AgentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR) },
+    ): AgentOrchestrator {
         coEvery { repo.isAgentEnabled() } returns true
         coEvery { tools.schemas() } returns JSONArray()
-        return AgentOrchestrator(backend, tools, repo).also {
+        return AgentOrchestrator(backend, tools, repo, identity = identity).also {
             it.nowMs = { clock }
             it.trace = { line -> lines += line }
         }
@@ -80,10 +87,12 @@ class AgentOrchestratorFillerTest {
 
     @Test fun `filler is not spoken for a fast tool`() = runTest {
         coEvery { tools.execute(any()) } returns """{"ok":true}"""
-        val backend = FakeBackend(replies = ArrayDeque(listOf(toolCall("vehicle_control"), answer("Готово."))))
+        val backend = FakeBackend(replies = ArrayDeque(listOf(toolCall("vehicle_control"))))
         val lines = mutableListOf<String>()
         val fillers = mutableListOf<String>()
-        orchestrator(backend, lines).ask("закрой окна", onFiller = { fillers += it }, onSentence = {})
+        val result = orchestrator(backend, lines).ask("закрой окна", onFiller = { fillers += it }, onSentence = {})
+        assertTrue(result is AgentResult.Answer)
+        assertEquals(1, backend.requests.size)
         assertTrue(fillers.isEmpty())
         assertFalse(lines.any { it.startsWith("filler:") })
     }
@@ -153,5 +162,23 @@ class AgentOrchestratorFillerTest {
         replayed.filterIsInstance<AgentMessage.Tool>().forEach { msg ->
             assertFalse(msg.content.contains(fillers[0]))
         }
+    }
+
+    @Test fun `filler is spoken in German when identity language is DE`() = runTest {
+        coEvery { tools.execute(any()) } returns """{"results":[]}"""
+        val backend = FakeBackend(replies = ArrayDeque(listOf(toolCall("web_search"), answer("Gefunden."))))
+        val lines = mutableListOf<String>()
+        val fillers = mutableListOf<String>()
+        val orch = orchestrator(
+            backend,
+            lines,
+            identity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.DE) },
+        )
+        val result = orch.ask("was ist auf der Straße", onFiller = { fillers += it }, onSentence = {})
+        assertTrue(result is AgentResult.Answer)
+        assertEquals(1, fillers.size)
+        assertTrue(fillers[0].isNotBlank())
+        assertFalse("German filler must not contain Cyrillic: ${fillers[0]}", fillers[0].any { it in '\u0400'..'\u04FF' })
+        assertTrue("$lines", lines.any { it == "filler: \"${fillers[0]}\" tool=web_search" })
     }
 }

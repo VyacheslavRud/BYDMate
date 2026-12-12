@@ -198,6 +198,44 @@ class VoiceControllerSessionTest {
             appStrings = appStringsOver(context))
     }
 
+    // A voice whose archive moved on (Dmitri, tts-voices-v2) is fetched again when the driver
+    // starts a session: the network is most likely up by then, and the old voice keeps speaking.
+    @Test fun `ptt session start asks for outdated voice archives to update`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val controller = makeController(fakeAsr, mockk(relaxed = true))
+        val downloads = mockk<VoiceModelDownloads>(relaxed = true)
+        controller.injectVoiceModelDownloads(downloads)
+
+        controller.onPttPressed()
+        awaitTrue { controller.listening.value }
+
+        awaitVerify { verify(exactly = 1) { downloads.updateOutdatedTts() } }
+    }
+
+    @Test fun `ptt session start triggers russian asr migration`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val controller = makeController(fakeAsr, mockk(relaxed = true))
+        val downloads = mockk<VoiceModelDownloads>(relaxed = true)
+        controller.injectVoiceModelDownloads(downloads)
+
+        controller.onPttPressed()
+        awaitTrue { controller.listening.value }
+
+        awaitVerify { verify(exactly = 1) { downloads.migrateRussianAsr() } }
+    }
+
+    @Test fun `ptt session start stops any pending voice sample`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val controller = makeController(fakeAsr, mockk(relaxed = true))
+        val samples = mockk<VoiceSamples>(relaxed = true)
+        controller.injectVoiceSamples(samples)
+
+        controller.onPttPressed()
+        awaitTrue { controller.listening.value }
+
+        awaitVerify { verify(exactly = 1) { samples.stop() } }
+    }
+
     // (a) PTT with isReady=true routes each Utterance into the NLU dispatch path, and the
     // session keeps listening for a second Utterance without a second PTT press.
     @Test fun `ptt press starts continuous session and routes each utterance to NLU dispatch`() {
@@ -301,10 +339,9 @@ class VoiceControllerSessionTest {
         coVerify(exactly = 2) { dispatcher.dispatch(match { it.command == "车窗关闭" }, any()) }
     }
 
-    @Test fun `agent name utterance while ask is running cancels ask and keeps listening`() {
+    @Test fun `agent name utterances while ask is running are dropped as busy and do not cancel ask`() {
         val fakeAsr = FakeContinuousAsr(ready = true)
         val dispatcher = mockk<ActionDispatcher>(relaxed = true)
-        coEvery { dispatcher.dispatch(any<ActionDef>(), any()) } returns DispatchResult(true)
         val askStarted = CompletableDeferred<Unit>()
         val askCancelled = CompletableDeferred<Unit>()
         val releaseAsk = CompletableDeferred<Unit>()
@@ -322,46 +359,39 @@ class VoiceControllerSessionTest {
         coEvery { agentOrchestrator.noteAction(any()) } returns Unit
         coEvery { agentOrchestrator.expectsFollowUp() } returns false
         val journal = VoiceJournal()
-        val earcon = mockk<VoiceEarcon>(relaxed = true)
         val ttsEngine = quietTtsEngine()
         val controller = makeController(
             fakeAsr,
             dispatcher,
             agentOrchestrator = agentOrchestrator,
             journal = journal,
-            earcon = earcon,
             ttsEngine = ttsEngine,
             context = stubbedContext(),
             agentIdentity = { AgentIdentity("Лео", AgentPersona.NAVIGATOR) },
         )
-        val overlayUpdates = Collections.synchronizedList(mutableListOf<String>())
-        controller.updateListeningOverlay = { text -> overlayUpdates.add(text) }
 
         controller.onPttPressed()
         awaitTrue { controller.listening.value }
         awaitSubscribed(fakeAsr.events)
-        clearMocks(ttsEngine, earcon, answers = false)
+        clearMocks(ttsEngine, answers = false)
 
         fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("расскажи про заряд"))
         awaitTrue { askStarted.isCompleted }
         fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("Лео"))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("Лео, стоп"))
 
-        awaitTrue { askCancelled.isCompleted }
-        awaitTrue { controller.routingJobForTest() == null }
-        assertEquals(VoiceUiState.Listening, controller.state.value)
-        assertTrue(controller.listening.value)
-        assertTrue(overlayUpdates.contains("Слушаю"))
-        verify(exactly = 1) { ttsEngine.stop() }
-        verify(atLeast = 1) { earcon.ok() }
-        assertTrue(journal.entries.value.any {
-            it.route == VoiceJournalEntry.Route.AGENT &&
-                it.outcome == VoiceJournalEntry.Outcome.OK &&
-                it.refusal == VoiceRefusal.BARGE_IN &&
-                it.detail == "Прерван по имени"
-        })
+        awaitTrue { controller.droppedWhileBusyForTest() == 2 }
+        assertFalse(askCancelled.isCompleted)
+        verify(exactly = 0) { ttsEngine.stop() }
+        assertTrue(journal.entries.value.none { it.refusal == "barge_in" })
 
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("закрой окна"))
-        awaitVerify { coVerify(exactly = 1) { dispatcher.dispatch(match { it.command == "车窗关闭" }, any()) } }
+        releaseAsk.complete(Unit)
+        awaitTrue { controller.state.value == VoiceUiState.AgentAnswer("Поздний ответ") && controller.routingJobForTest() == null }
+        assertEquals(1, journal.entries.value.size)
+        val entry = journal.entries.value.single()
+        assertEquals(VoiceJournalEntry.Route.AGENT, entry.route)
+        assertEquals("Поздний ответ", entry.answer)
+        assertTrue(journal.entries.value.none { it.refusal == "barge_in" })
     }
 
     @Test fun `non-name utterance while agent ask is running is still dropped as busy`() {
@@ -406,7 +436,7 @@ class VoiceControllerSessionTest {
         awaitTrue { journal.entries.value.any { it.route == VoiceJournalEntry.Route.AGENT } }
     }
 
-    @Test fun `blank agent name disables name barge-in and drops the utterance as busy`() {
+    @Test fun `utterance while agent ask is running is dropped as busy when agent name is blank`() {
         val fakeAsr = FakeContinuousAsr(ready = true)
         val dispatcher = mockk<ActionDispatcher>(relaxed = true)
         val askStarted = CompletableDeferred<Unit>()
@@ -956,11 +986,13 @@ class VoiceControllerSessionTest {
 
     // #87: the resource string the else-branch of onPttPressed announces.
     private val modelMissingMsg = "Голосовая модель не загружена. Скачайте её в Настройках, раздел Голос-агент."
+    private val cloudSttMissingMsg = "Для этого языка нужен ключ OpenRouter в Настройках, раздел Агент."
 
     private fun stubbedContext(): Context = mockk<Context>(relaxed = true).also {
         every { it.getString(R.string.voice_listening) } returns "Слушаю"
         every { it.getString(R.string.voice_thinking) } returns "Думаю"
         every { it.getString(R.string.voice_error_model_missing) } returns modelMissingMsg
+        every { it.getString(R.string.voice_error_cloud_stt_missing) } returns cloudSttMissingMsg
     }
 
     @Test fun `starting a continuous session shows the listening overlay`() {
@@ -1007,6 +1039,21 @@ class VoiceControllerSessionTest {
         awaitTrue { !controller.listening.value }
 
         awaitTrue { hidden }
+    }
+
+    @Test fun `rapid double ptt press always clears listening and releases busy`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val dispatcher = mockk<ActionDispatcher>(relaxed = true)
+        val controller = makeController(fakeAsr, dispatcher, context = stubbedContext())
+        val hideCount = AtomicInteger(0)
+        controller.hideListeningOverlay = { hideCount.incrementAndGet() }
+
+        repeat(40) { i ->
+            controller.onPttPressed()
+            controller.onPttPressed()
+            awaitTrue(timeoutMs = 2_000L) { !controller.sessionActive() }
+            assertEquals("cycle $i must hide overlay once", i + 1, hideCount.get())
+        }
     }
 
     // --- Wave B degradation matrix (Task 5) ---
@@ -1943,45 +1990,6 @@ class VoiceControllerSessionTest {
         awaitTrue { !controller.listening.value }
     }
 
-    // One pending close at a time: a later close replaces the earlier, so a barge-in that
-    // cancels the later one leaves nothing behind that could still close the session.
-    @Test fun `a barge-in after a play_music close and a done command keeps the session open`() {
-        val fakeAsr = FakeContinuousAsr(ready = true)
-        val speaking = MutableStateFlow(true)   // the play_music reply keeps playing until flipped
-        val tts = mockk<TtsEngine>(relaxed = true) { every { this@mockk.speaking } returns speaking }
-        val askCalls = AtomicInteger(0)
-        val askStarted = CompletableDeferred<Unit>()
-        val agent = mockk<AgentOrchestrator>()
-        coEvery { agent.ask(any(), any(), any()) } coAnswers {
-            if (askCalls.incrementAndGet() == 1) {
-                AgentResult.Answer("Включаю", listOf(AgentToolOutcome("play_music", true)))
-            } else {
-                askStarted.complete(Unit)
-                CompletableDeferred<AgentResult>().await()   // hangs until the barge-in cancels it
-            }
-        }
-        coEvery { agent.noteAction(any()) } returns Unit
-        coEvery { agent.expectsFollowUp() } returns false
-        val controller = makeController(fakeAsr, okDispatcher(), agentOrchestrator = agent, ttsEngine = tts,
-            closeAfterCommand = true, context = stubbedContext(),
-            agentIdentity = { AgentIdentity("Лео", AgentPersona.NAVIGATOR) })
-        controller.dialogClearDelayMs = 50L
-        startSession(controller, fakeAsr)
-
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("включи музыку"))   // arms the play_music close
-        awaitTrue { controller.state.value is VoiceUiState.AgentAnswer && controller.routingJobForTest() == null }
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("закрой окна"))     // arms the auto-close
-        awaitTrue { controller.state.value is VoiceUiState.Done && controller.routingJobForTest() == null }
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("расскажи анекдот"))
-        awaitTrue { askStarted.isCompleted }
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("Лео"))             // name barge-in
-        awaitTrue { controller.routingJobForTest() == null }
-        speaking.value = false   // the old music reply ends
-
-        Thread.sleep(shortDwellMs)
-        assertTrue(controller.listening.value)
-    }
-
     @Test fun `toggle on - an agent answer after a failed tool keeps the session listening`() {
         val fakeAsr = FakeContinuousAsr(ready = true)
         val controller = makeController(fakeAsr, mockk(relaxed = true),
@@ -2207,5 +2215,134 @@ class VoiceControllerSessionTest {
         assertEquals(0, asr.warmUps.get())
         controller.onPttPressed()
         awaitTrue { !controller.listening.value }
+    }
+
+    // --- Round A: Arabic question mark keeps close-after-command session open ---
+
+    @Test fun `toggle on - an Arabic agent question keeps the session listening`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val controller = makeController(fakeAsr, mockk(relaxed = true),
+            agentOrchestrator = answeringAgent("هل أفتح نافذة السائق؟ "), closeAfterCommand = true)
+        controller.dialogClearDelayMs = 50L
+        startSession(controller, fakeAsr)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("расскажи анекдот"))
+        awaitTrue { controller.state.value is VoiceUiState.AgentAnswer }
+        Thread.sleep(shortDwellMs)
+        assertTrue(controller.listening.value)
+    }
+
+    // --- Round C: cloud STT decode failures and missing-cloud-key PTT announcement ---
+
+    @Test fun `DecodeFailed plays fail earcon and keeps the continuous session open`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val dispatcher = mockk<ActionDispatcher>(relaxed = true)
+        coEvery { dispatcher.dispatch(any<ActionDef>(), any()) } returns DispatchResult(true)
+        val earcon = mockk<VoiceEarcon>(relaxed = true)
+        val controller = makeController(fakeAsr, dispatcher, earcon = earcon, context = stubbedContext())
+
+        startSession(controller, fakeAsr)
+        clearMocks(earcon)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.DecodeFailed("timeout"))
+        awaitVerify { verify(exactly = 1) { earcon.fail() } }
+        assertTrue(controller.listening.value)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("закрой окна"))
+        awaitVerify { coVerify(exactly = 1) { dispatcher.dispatch(match { it.command == "车窗关闭" }, any()) } }
+        assertTrue(controller.listening.value)
+    }
+
+    @Test fun `ptt when not ready on DE shows cloud stt missing string and speaks DE failed`() {
+        val fakeAsr = FakeContinuousAsr(ready = false)
+        val dispatcher = mockk<ActionDispatcher>(relaxed = true)
+        val journal = VoiceJournal()
+        val ttsEngine = quietTtsEngine()
+        val controller = makeController(
+            fakeAsr,
+            dispatcher,
+            ttsEngine = ttsEngine,
+            journal = journal,
+            context = stubbedContext(),
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.DE) },
+            ttsEnabled = true,
+        )
+        val answers = Collections.synchronizedList(mutableListOf<String>())
+        controller.showAnswerHook = { text -> answers.add(text) }
+
+        controller.onPttPressed()
+
+        assertEquals(VoiceUiState.NotUnderstood(""), controller.state.value)
+        assertEquals(1, journal.entries.value.size)
+        assertEquals(VoiceJournalEntry.Outcome.ERROR, journal.entries.value.first().outcome)
+        assertFalse(controller.listening.value)
+        awaitTrue { answers.contains(cloudSttMissingMsg) }
+        awaitVerify { verify(exactly = 1) { ttsEngine.speak(VoiceLanguage.DE.failed) } }
+    }
+
+    @Test fun `empty cloud segment does not reset silence countdown for PL and auto-stops at 30s`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val controller = makeController(
+            fakeAsr,
+            mockk(relaxed = true),
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.PL) },
+        )
+
+        startSession(controller, fakeAsr)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(20_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SpeechStart)
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(6_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(11_000L))
+
+        awaitTrue { !controller.listening.value }
+    }
+
+    @Test fun `speech start still resets silence countdown for RU when no utterance follows`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val dispatcher = mockk<ActionDispatcher>(relaxed = true)
+        coEvery { dispatcher.dispatch(any<ActionDef>(), any()) } returns DispatchResult(true)
+        val controller = makeController(
+            fakeAsr,
+            dispatcher,
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.RU) },
+        )
+
+        startSession(controller, fakeAsr)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(20_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SpeechStart)
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(6_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(11_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("закрой окна"))
+
+        awaitVerify { coVerify(exactly = 1) { dispatcher.dispatch(match { it.command == "车窗关闭" }, any()) } }
+        assertTrue(controller.listening.value)
+    }
+
+    @Test fun `non-empty utterance restarts silence countdown for PL so session stays open after 11s`() {
+        val fakeAsr = FakeContinuousAsr(ready = true)
+        val journal = VoiceJournal()
+        val controller = makeController(
+            fakeAsr,
+            mockk(relaxed = true),
+            agentOrchestrator = answeringAgent("Gotowe."),
+            journal = journal,
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.PL) },
+        )
+
+        startSession(controller, fakeAsr)
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(20_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SpeechStart)
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("otwórz okno"))
+        awaitTrue { journal.entries.value.size == 1 && controller.routingJobForTest() == null }
+
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(6_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.SilenceTick(11_000L))
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("jaki zasięg"))
+        awaitTrue { journal.entries.value.size == 2 && controller.routingJobForTest() == null }
+
+        assertTrue(controller.listening.value)
     }
 }

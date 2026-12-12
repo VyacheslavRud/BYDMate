@@ -27,7 +27,7 @@ class StarterTemplatesTest {
     }
 
     @Test fun `winter start and summer cooling wait for the BYDMate start, only the sunshade for gear D`() {
-        for (lang in listOf("ru", "be", "en", "pl", "pt", "zh")) {
+        for (lang in listOf("ru", "be", "en", "es", "pl", "pt", "zh")) {
             val triggers = starterTemplates(lang).flatMap { TriggerDef.listFromJson(it.triggers) }
             assertTrue(lang, triggers.none { it.param == "PowerState" })
         }
@@ -45,6 +45,22 @@ class StarterTemplatesTest {
         assertEquals("4", gear.value)
         assertEquals("Передача = D", gear.displayName)
         assertTrue(TRIGGER_PARAMS.none { it.param == "PowerState" })
+    }
+
+    @Test fun `wipers at power-off ship disabled, raise the wipers on a power-off below 0 C`() {
+        for (rules in listOf(starterTemplates("ru"), listOf(powerOffWiperTemplate("ru")))) {
+            val rule = rules.single { it.name == "Дворники при выключении" }
+            assertFalse(rule.enabled)
+            assertEquals("AND", rule.triggerLogic)
+            val triggers = TriggerDef.listFromJson(rule.triggers)
+            assertEquals(com.bydmate.app.data.automation.PowerOffWiperRule.KIND, triggers[0].kind)
+            assertEquals("ExtTemp", triggers[1].param)
+            assertEquals("<", triggers[1].operator)
+            assertEquals("0", triggers[1].value)
+            val action = ActionDef.listFromJson(rule.actions).single()
+            assertEquals(com.bydmate.app.data.automation.PowerOffWiperRule.ACTION, action.command)
+            assertTrue(CommandTranslator.resolve(action.command).isNotEmpty())
+        }
     }
 
     @Test fun `the rule name follows the language`() {
@@ -69,10 +85,11 @@ class StarterTemplatesTest {
         assertEquals(listOf("Дзе машына", "Стан пры запуску"), telegramReportTemplates("be").map { it.name })
         assertEquals(listOf("Gdzie jest samochód", "Stan przy uruchomieniu"), telegramReportTemplates("pl").map { it.name })
         assertEquals(listOf("Onde está o carro", "Status ao iniciar"), telegramReportTemplates("pt").map { it.name })
+        assertEquals(listOf("Dónde está el coche", "Estado al iniciar"), telegramReportTemplates("es").map { it.name })
     }
 
     @Test fun `the Telegram report trigger and action names follow the language too`() {
-        for (lang in listOf("ru", "be", "en", "pl", "pt", "zh")) {
+        for (lang in listOf("ru", "be", "en", "es", "pl", "pt", "zh")) {
             val rules = telegramReportTemplates(lang)
             val gearTrigger = TriggerDef.listFromJson(rules[0].triggers).single()
             val startupTrigger = TriggerDef.listFromJson(rules[1].triggers).single()
@@ -87,5 +104,6 @@ class StarterTemplatesTest {
         assertEquals("Справаздача ў Telegram", ActionDef.listFromJson(telegramReportTemplates("be").first().actions).single().displayName)
         assertEquals("Raport w Telegramie", ActionDef.listFromJson(telegramReportTemplates("pl").first().actions).single().displayName)
         assertEquals("Relatório no Telegram", ActionDef.listFromJson(telegramReportTemplates("pt").first().actions).single().displayName)
+        assertEquals("Informe en Telegram", ActionDef.listFromJson(telegramReportTemplates("es").first().actions).single().displayName)
     }
 }

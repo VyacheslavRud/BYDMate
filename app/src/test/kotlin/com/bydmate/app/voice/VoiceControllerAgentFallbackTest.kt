@@ -632,9 +632,9 @@ class VoiceControllerAgentFallbackTest {
         verify(exactly = 0) { ttsEngine.startQueue() }
     }
 
-    // Barge-in by name aborts the answer mid-stream. The half-sentence already painted into the
-    // "Агент: …" row belongs to an answer that will never arrive, so it must go.
-    @Test fun `barge-in by name clears the half-streamed answer from the dialog`() {
+    // Hard stop (orb press) aborts the answer mid-stream: the half answer leaves the dialog (it
+    // would flash again on the next open), the turn is journaled as a hard stop, never a barge-in.
+    @Test fun `hard stop mid-stream clears the half answer and journals a hard stop`() {
         val agentOrchestrator = mockk<AgentOrchestrator>()
         val askStarted = java.util.concurrent.CountDownLatch(1)
         coEvery { agentOrchestrator.ask(any(), any(), any()) } coAnswers {
@@ -645,8 +645,11 @@ class VoiceControllerAgentFallbackTest {
         coEvery { agentOrchestrator.noteAction(any()) } returns Unit
 
         val fakeAsr = FakeContinuousAsr()
+        val journal = VoiceJournal()
         val controller = makeController(
-            agentOrchestrator = agentOrchestrator, continuousAsr = fakeAsr,
+            agentOrchestrator = agentOrchestrator,
+            journal = journal,
+            continuousAsr = fakeAsr,
             agentIdentity = { AgentIdentity("Лео", AgentPersona.NAVIGATOR) },
         )
         val shown = AtomicReference<String?>(null)
@@ -659,10 +662,14 @@ class VoiceControllerAgentFallbackTest {
         awaitSubscribed(fakeAsr.events)
         fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("расскажи про маршрут"))
         awaitTrue { shown.get() != null }
-        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("Лео"))
 
-        awaitTrue { cleared.get() }
+        controller.onPttPressed()
+
+        awaitTrue { !controller.listening.value && controller.routingJobForTest() == null }
+        assertTrue(cleared.get())
         assertEquals(null, shown.get())
+        awaitTrue { journal.entries.value.any { it.refusal == VoiceRefusal.HARD_STOP } }
+        assertTrue(journal.entries.value.none { it.refusal == "barge_in" })
     }
 
     private val longAnswer = "Маршрут проходит через центр, дальше по набережной. ".repeat(4)
@@ -717,5 +724,118 @@ class VoiceControllerAgentFallbackTest {
         fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("расскажи про маршрут"))
 
         awaitTrue { cleared.get() }
+    }
+
+    // --- Round A: spoken outcomes in the voice language ---
+
+    @Test fun `DE identity speaks DE notUnderstood when agent is disabled`() {
+        val agentOrchestrator = mockk<AgentOrchestrator>()
+        coEvery { agentOrchestrator.ask(any(), any(), any()) } returns AgentResult.Disabled
+        val ttsEngine = quietTtsEngine()
+        val spoken = io.mockk.slot<String>()
+        every { ttsEngine.speak(capture(spoken)) } returns true
+
+        val fakeAsr = FakeContinuousAsr()
+        val journal = VoiceJournal()
+        val controller = makeController(
+            agentOrchestrator = agentOrchestrator, journal = journal,
+            ttsEnabled = true, ttsEngine = ttsEngine, continuousAsr = fakeAsr,
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.DE) },
+        )
+        controller.onPttPressed()
+        awaitTrue { controller.listening.value }
+        awaitSubscribed(fakeAsr.events)
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("was ist das"))
+        awaitRouted(controller, journal)
+
+        val ruPool = (0 until 500)
+            .map { AgentPersona.NAVIGATOR.spokenPhrase("Не понял", kotlin.random.Random(it)) }
+            .toSet()
+        assertEquals(VoiceLanguage.DE.notUnderstood, spoken.captured)
+        assertTrue(spoken.captured !in ruPool)
+    }
+
+    @Test fun `DE identity speaks DE failed when agent returns Error`() {
+        val agentOrchestrator = mockk<AgentOrchestrator>()
+        coEvery { agentOrchestrator.ask(any(), any(), any()) } returns AgentResult.Error("network")
+        val ttsEngine = quietTtsEngine()
+        val spoken = io.mockk.slot<String>()
+        every { ttsEngine.speak(capture(spoken)) } returns true
+
+        val fakeAsr = FakeContinuousAsr()
+        val journal = VoiceJournal()
+        val controller = makeController(
+            agentOrchestrator = agentOrchestrator, journal = journal,
+            ttsEnabled = true, ttsEngine = ttsEngine, continuousAsr = fakeAsr,
+            agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.DE) },
+        )
+        controller.onPttPressed()
+        awaitTrue { controller.listening.value }
+        awaitSubscribed(fakeAsr.events)
+        fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("was ist das"))
+        awaitRouted(controller, journal)
+
+        val ruPool = (0 until 500)
+            .map { AgentPersona.NAVIGATOR.spokenPhrase("Не получилось", kotlin.random.Random(it)) }
+            .toSet()
+        assertEquals(VoiceLanguage.DE.failed, spoken.captured)
+        assertTrue(spoken.captured !in ruPool)
+    }
+
+    @Test fun `RU identity still speaks Russian persona phrases on agent Disabled and Error`() {
+        val ruNotUnderstoodPool = (0 until 500)
+            .map { AgentPersona.NAVIGATOR.spokenPhrase("Не понял", kotlin.random.Random(it)) }
+            .toSet()
+        val ruFailedPool = (0 until 500)
+            .map { AgentPersona.NAVIGATOR.spokenPhrase("Не получилось", kotlin.random.Random(it)) }
+            .toSet()
+
+        // Disabled path
+        run {
+            val agentOrchestrator = mockk<AgentOrchestrator>()
+            coEvery { agentOrchestrator.ask(any(), any(), any()) } returns AgentResult.Disabled
+            val ttsEngine = quietTtsEngine()
+            val spoken = io.mockk.slot<String>()
+            every { ttsEngine.speak(capture(spoken)) } returns true
+            val fakeAsr = FakeContinuousAsr()
+            val journal = VoiceJournal()
+            val controller = makeController(
+                agentOrchestrator = agentOrchestrator, journal = journal,
+                ttsEnabled = true, ttsEngine = ttsEngine, continuousAsr = fakeAsr,
+                agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.RU) },
+            )
+            controller.onPttPressed()
+            awaitTrue { controller.listening.value }
+            awaitSubscribed(fakeAsr.events)
+            fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("навигатор"))
+            awaitRouted(controller, journal)
+
+            assertTrue(spoken.captured in ruNotUnderstoodPool)
+            assertTrue(spoken.captured != VoiceLanguage.DE.notUnderstood)
+        }
+
+        // Error path
+        run {
+            val agentOrchestrator = mockk<AgentOrchestrator>()
+            coEvery { agentOrchestrator.ask(any(), any(), any()) } returns AgentResult.Error("нет сети")
+            val ttsEngine = quietTtsEngine()
+            val spoken = io.mockk.slot<String>()
+            every { ttsEngine.speak(capture(spoken)) } returns true
+            val fakeAsr = FakeContinuousAsr()
+            val journal = VoiceJournal()
+            val controller = makeController(
+                agentOrchestrator = agentOrchestrator, journal = journal,
+                ttsEnabled = true, ttsEngine = ttsEngine, continuousAsr = fakeAsr,
+                agentIdentity = { AgentIdentity("", AgentPersona.NAVIGATOR, language = VoiceLanguage.RU) },
+            )
+            controller.onPttPressed()
+            awaitTrue { controller.listening.value }
+            awaitSubscribed(fakeAsr.events)
+            fakeAsr.events.tryEmit(ContinuousAsrEvent.Utterance("навигатор"))
+            awaitRouted(controller, journal)
+
+            assertTrue(spoken.captured in ruFailedPool)
+            assertTrue(spoken.captured != VoiceLanguage.DE.failed)
+        }
     }
 }

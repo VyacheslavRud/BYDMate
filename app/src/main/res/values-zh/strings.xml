@@ -112,7 +112,6 @@
     <!-- Settings: Recalculate confirmation dialog -->
     <string name="settings_cancel_button">取消</string>
 
-
     <!-- Settings: Integrations section -->
     <string name="settings_abrp_section_header">ABRP - 遥测</string>
     <string name="settings_abrp_telemetry_label">实时数据 -> A Better Route Planner</string>
@@ -133,6 +132,9 @@
     <string name="settings_webhook_invalid_url">URL 无效</string>
     <string name="settings_openrouter_model_selected">模型：%1$s</string>
     <string name="settings_openrouter_model_pick">选择模型</string>
+    <string name="settings_openrouter_model_title">OpenRouter 模型</string>
+    <string name="settings_model_caption_fast">快速，默认</string>
+    <string name="settings_model_caption_smart">更聪明</string>
     <string name="settings_exa_section_header">Exa</string>
     <string name="settings_exa_search_hint">供语音智能体进行网络搜索。没有密钥时，搜索通过 OpenRouter 进行</string>
 
@@ -146,11 +148,19 @@
     <string name="settings_widget_show_soc_label">显示 SOC 小组件</string>
     <string name="settings_widget_hints">• 长按小组件 - 隐藏至下次打开 BYDMate。\n• 拖到底部垃圾桶 - 完全关闭。\n• 普通点击 - 打开 BYDMate。</string>
     <string name="settings_widget_hide_youtube_label">YouTube 时隐藏</string>
-    <string name="settings_widget_hide_youtube_description">YouTube 在屏幕上时按钮面板自动隐藏</string>
+    <string name="settings_widget_hide_youtube_description">YouTube 在屏幕上时小组件自动隐藏</string>
     <string name="settings_widget_home_only_label">仅在主屏幕显示</string>
-    <string name="settings_widget_home_only_description">在其他应用中按钮面板自动隐藏</string>
+    <string name="settings_widget_home_only_description">在其他应用中小组件自动隐藏</string>
     <string name="settings_widget_hide_apps_label">在应用中隐藏</string>
-    <string name="settings_widget_hide_apps_description">所选应用在屏幕上时按钮面板自动隐藏</string>
+    <string name="settings_widget_hide_apps_description">所选应用在屏幕上时小组件自动隐藏</string>
+    <string name="settings_widget_visibility_mode_label">小组件显示位置</string>
+    <string name="settings_widget_visibility_all">全部界面</string>
+    <string name="settings_widget_visibility_blacklist">在所选应用中隐藏</string>
+    <string name="settings_widget_visibility_whitelist">仅在所选应用中显示</string>
+    <string name="settings_widget_show_apps_label">在应用中显示</string>
+    <string name="settings_widget_show_apps_description">所选应用在屏幕上时显示小组件</string>
+    <string name="settings_widget_whitelist_home_label">同时在主屏幕显示</string>
+    <string name="settings_widget_whitelist_home_description">在车机主屏幕上也显示小组件</string>
     <string name="settings_widget_hide_apps_none">未选择</string>
     <string name="settings_widget_hide_apps_count">已选择：%1$d</string>
     <string name="settings_widget_reset_position_button">重置位置</string>
@@ -177,7 +187,6 @@
     <string name="settings_widget_buttons_label">小组件按钮</string>
     <string name="settings_widget_buttons_description">单击滑出 4 个按钮，双击打开 BYDMate。按钮运行带有"按钮按下"触发器的规则。</string>
 
-
     <!-- Settings: Application section -->
     <string name="settings_app_units_header">单位与货币</string>
     <string name="settings_app_distance_label">距离</string>
@@ -196,9 +205,8 @@
     <string name="settings_autostart_not_recorded">自启动：未记录</string>
     <string name="settings_autostart_open_button">自启动设置</string>
     <string name="settings_update_check_toggle_label">检查更新</string>
-    <string name="settings_update_check_toggle_description">启动 30 秒后检查 GitHub 并提示更新</string>
+    <string name="settings_update_check_toggle_description">启动时检查 GitHub 并提示更新</string>
     <string name="settings_update_check_button">立即检查更新</string>
-
 
     <!-- Settings: Update dialog -->
     <string name="settings_update_dialog_title">更新</string>
@@ -250,6 +258,8 @@
     <string name="trip_detail_efficiency_value">%1$.1f kWh/100</string>
     <string name="trip_detail_cost_label">费用</string>
     <string name="trip_detail_date_pattern">M月d日 EEEE</string>
+    <!-- 中文习惯是月在前：12.05, not 05.12. -->
+    <string name="trip_row_date_pattern">MM.dd</string>
     <string name="trip_detail_close">关闭</string>
     <string name="trip_detail_odometer_start_label">出发时里程表</string>
     <string name="trip_detail_odometer_end_label">到达时里程表</string>
@@ -405,7 +415,7 @@
     <string name="automation_trigger_steering_key_single">单击</string>
     <string name="automation_trigger_steering_key_double">双击</string>
     <string name="automation_steering_key_occupied_projection">该按键用于开启仪表盘导航。请在设置的显示部分释放该按键，或选择其他按键。</string>
-    <string name="automation_steering_key_occupied_voice">该按键用于呼出 BYDMate 语音助手。请在设置的语音智能体部分更改按键，或选择其他按键。</string>
+    <string name="automation_steering_key_occupied_voice">该按键用于呼出 BYDMate 语音助手。请在设置的助手部分更改按键，或选择其他按键。</string>
     <string name="automation_steering_key_occupied_knob">旋钮按下已被播放/暂停功能占用。请在设置的显示部分关闭该功能，或选择其他按键。</string>
     <string name="automation_steering_key_occupied_split">该按键用于切换分屏。请在设置的分屏部分释放该按键，或选择其他按键。</string>
     <string name="automation_trigger_type_voice">语音</string>
@@ -538,7 +548,6 @@
     <string name="welcome_autostart_open_settings_error">无法打开 DiLink 自启动设置。已打开应用设置。</string>
     <string name="welcome_loading_default">加载中...</string>
     <string name="welcome_back_button">返回</string>
-    <string name="welcome_done_button">启动 BYDMate</string>
     <string name="welcome_saving_settings_status">保存设置...</string>
     <string name="welcome_updating_data_status">更新数据...</string>
     <string name="welcome_importing_trips_status">导入行程...</string>
@@ -587,6 +596,9 @@
     <string name="dashboard_trip_avg_value">%1$s 千瓦时/100公里</string>
     <string name="dashboard_trip_cost_label">费用</string>
     <string name="dashboard_trip_reset_hint">长按 TRIP 按钮手动清零</string>
+    <string name="dashboard_trip_reset_button">清零</string>
+    <string name="dashboard_trip_reset_confirm_title">清零 %1$s？</string>
+    <string name="dashboard_trip_reset_confirm_body">%1$s 的里程、电耗和费用将重新开始统计。</string>
     <string name="dashboard_trip_auto_reset_label">充电后清零</string>
     <string name="dashboard_trip_auto_reset_off">关闭</string>
     <string name="dashboard_trip_auto_reset_any">任意</string>
@@ -662,7 +674,6 @@
     <string name="battery_health_avg_since_charge_label">自上次充电</string>
     <string name="battery_health_avg_all_time_label">全部时间</string>
     <string name="battery_health_avg_soc_hint" formatted="false">按时间加权的平均电量：电池保持高电量的时间越长，该值越高。比亚迪LFP电池长期高电量存放会加速日历老化，建议保持较低水平。参考：65%以下很好，65-85%正常，高于85%建议推迟或减少充电。每1-2周仍需充满一次以平衡电芯。根据BYDMate行程和充电历史计算。</string>
-
 
     <!-- Settings: unit chips and language labels -->
     <string name="settings_tariff_trip_custom_chip">自定义</string>
@@ -742,6 +753,9 @@
     <string name="local_insight_consumption_stable_title">能耗稳定</string>
     <string name="local_insight_consumption_stable_summary">本周平均 %1$.1f kWh/100</string>
     <string name="local_insight_consumption_stable_summary_month">本月平均 %1$.1f kWh/100</string>
+    <string name="local_insight_no_consumption_title">暂无能耗数据</string>
+    <string name="local_insight_no_consumption_summary">本周没有耗电行程</string>
+    <string name="local_insight_no_consumption_summary_month">本月没有耗电行程</string>
     <string name="local_insight_short_trips">%1$d/%2$d 次行程不足 5 公里（%3$d%%），建议合并短途</string>
     <string name="local_insight_idle">怠速耗电 %1$.1f kWh / %2$s，占本周 %3$d%%</string>
     <string name="local_insight_idle_month">怠速耗电 %1$.1f kWh / %2$s，占本月 %3$d%%</string>
@@ -1168,6 +1182,10 @@
     <string name="spoiler_anti_pinch">尾翼已停止：防夹保护已触发</string>
     <string name="spoiler_blocked">车辆当前不允许调整尾翼</string>
     <string name="spoiler_standing">尾翼已升起且车辆静止。请确认尾翼周围无人后在车机屏幕上操作</string>
+    <string name="auto_act_wiper_service_up">雨刮：维修位置</string>
+    <string name="auto_act_wiper_service_park">雨刮：复位</string>
+    <string name="wiper_service_not_equipped">此车没有雨刮维修位置</string>
+    <string name="wiper_service_only_park">仅在 P 挡且车辆静止时才能抬起雨刮</string>
     <string name="rear_seat_heat_not_equipped">这辆车没有后排座椅加热</string>
     <string name="auto_act_battery_preheat_on">打开电池预热</string>
     <string name="auto_act_battery_preheat_off">关闭电池预热</string>
@@ -1322,6 +1340,9 @@
     <string name="gate_forbidden_command">禁止的命令</string>
     <string name="gate_frunk_speed_unknown">车速未知，无法打开前备箱</string>
     <string name="gate_frunk_moving">前备箱仅在停车时可打开（车速 %1$d 公里/小时）</string>
+    <string name="gate_trunk_speed_unknown">车速未知，无法打开后备箱</string>
+    <string name="gate_trunk_moving">后备箱仅在停车时可打开（车速 %1$d 公里/小时）</string>
+    <string name="gate_trunk_not_parked">后备箱仅在 P 挡驻车时可打开</string>
     <string name="auto_cat_drive_mode">驾驶模式</string>
     <string name="auto_act_drive_mode_eco">ECO模式</string>
     <string name="auto_act_drive_mode_normal">普通模式</string>
@@ -1340,47 +1361,31 @@
     <string name="drive_mode_failed">无法切换驾驶模式</string>
 
     <!-- Voice control (Phase 0) -->
-    <string name="settings_section_voice_agent">语音智能体</string>
-    <string name="settings_voice_button_mic_header">按键与麦克风</string>
-    <string name="settings_voice_enable_label">语音指令</string>
-    <string name="settings_voice_enable_description">方向盘按键离线语音控制</string>
+    <string name="settings_section_voice_agent">助手</string>
     <string name="settings_voice_close_after_command_label">命令执行后关闭助手</string>
     <string name="settings_voice_close_after_command_description">命令执行完或回答后，助手会自动关闭。如果助手提出了问题，会等待你的回答。</string>
     <string name="settings_voice_model_downloading">下载中… %1$d%%</string>
     <string name="settings_voice_model_unpacking">解压中… %1$d%%</string>
     <string name="voice_listening">聆听中</string>
     <string name="voice_thinking">思考中</string>
-    <string name="voice_error_model_missing">语音模型尚未下载。请在设置的语音助手部分下载。</string>
+    <string name="voice_error_model_missing">语音模型尚未下载。请在设置的助手部分下载。</string>
+    <string name="voice_error_cloud_stt_missing">该语言的语音识别需要 OpenRouter 密钥和语音检测器。请在设置的助手部分打开“语言”页面。</string>
     <string name="voice_block_park_required">需要挂入 P 挡</string>
 
     <!-- GigaAM v3: free-form Russian speech recognition (offline) -->
     <string name="settings_asr_gigaam_title">语音识别</string>
     <string name="settings_asr_gigaam_ready">模型已就绪</string>
     <string name="settings_asr_gigaam_download">下载（%1$s）</string>
+    <string name="settings_asr_size_mb">%1$d MB</string>
     <string name="settings_asr_gigaam_delete">删除模型</string>
     <string name="settings_asr_gigaam_download_failed">模型下载失败</string>
     <string name="settings_asr_gigaam_no_space">空间不足：需要 %1$d MB，可用 %2$d MB</string>
 
-    <string name="settings_voice_button_label">分配按键</string>
-    <string name="settings_voice_button_current">当前：%1$s</string>
     <string name="settings_voice_a11y_hint">方向盘触发需要无障碍服务（在"显示"中自动启用）。</string>
-
-    <!-- call_contact tool: contacts permission row -->
-    <string name="settings_voice_contacts_label">通讯录访问权限</string>
-    <string name="settings_voice_contacts_description">用于按姓名语音拨打联系人</string>
-    <string name="settings_voice_contacts_grant">授权</string>
 
     <!-- Voice journal: debug screen with the last voice sessions -->
     <string name="settings_voice_journal_entry_title">语音日志</string>
     <string name="settings_voice_journal_entry_description">最近50次语音会话</string>
-    <string name="settings_voice_user_phrases_title">自定义命令短语</string>
-    <string name="settings_voice_user_phrases_description">为内置离线命令添加自己的说法</string>
-    <string name="settings_voice_user_phrases_button">打开</string>
-    <string name="voice_user_phrases_hint">自定义短语只有完整说出时才会执行，此时优先于内置命令。</string>
-    <string name="voice_user_phrases_add">添加</string>
-    <string name="voice_user_phrases_field">短语</string>
-    <string name="voice_user_phrases_too_long">最多 %1$d 个字符</string>
-    <string name="voice_user_phrases_too_many">每个命令最多 %1$d 个短语</string>
     <string name="voice_journal_route_nlu">命令</string>
     <string name="voice_journal_route_automation">自动化</string>
     <string name="voice_journal_route_agent">助手</string>
@@ -1388,49 +1393,32 @@
     <string name="voice_journal_timing">识别 %1$d 毫秒，执行 %2$d 毫秒</string>
 
     <!-- TTS: offline synthesis of agent replies (Phase 2) -->
-    <string name="settings_tts_header">智能体回复</string>
     <string name="settings_tts_toggle">朗读智能体回复</string>
     <string name="settings_tts_subtitle">智能体出声回答，无需联网。</string>
-    <string name="settings_tts_model_delete">删除</string>
     <string name="settings_tts_download_failed">语音包下载失败</string>
     <string name="settings_voice_volume_hint">回复音量由系统 Voice 声道控制：方向盘音量按键或车辆的声音设置</string>
-    <string name="settings_tts_voice_irina">Irina</string>
-    <string name="settings_tts_voice_ruslan">Ruslan</string>
+    <string name="settings_tts_voice_irina">伊琳娜</string>
+    <string name="settings_tts_voice_ruslan">鲁斯兰</string>
     <string name="settings_tts_voice_alena">Alyona</string>
     <string name="settings_tts_voice_dmitri">德米特里</string>
     <string name="settings_tts_voice_mark">马克</string>
     <string name="settings_tts_voice_sofia">索菲娅</string>
-    <string name="settings_tts_voice_local_badge">本地</string>
-    <string name="settings_tts_voice_ready">已下载</string>
-    <string name="settings_tts_voice_download_label">下载 · %1$d MB</string>
-    <string name="settings_tts_voice_locked_hint">请先下载该语音包</string>
-    <string name="settings_tts_voice_desc_piper">经典合成，体积小</string>
-    <string name="settings_tts_voice_desc_vits">音色更自然</string>
-    <string name="settings_tts_voice_desc_supertonic">新引擎，最自然的声音</string>
 
     <!-- TTS: online voices (Wave N) -->
-    <string name="settings_tts_voice_online_gemini_desc">自然俄语音色 · 回复开始时间比本地语音稍晚</string>
-    <string name="settings_tts_voice_online_gemini_badge">OpenRouter 密钥</string>
-    <string name="settings_tts_voice_online_minimax_desc">自然俄语音色 · 回复开始时间比本地语音稍晚</string>
-    <string name="settings_tts_voice_online_minimax_badge">需要 MiniMax 密钥</string>
-    <string name="settings_tts_online_fallback_hint">在线语音需要网络；若服务未响应，该回复将以本地语音播放</string>
     <string name="tts_online_failed_policy">在线语音不可用：请求被 OpenRouter 账户的隐私设置拒绝（openrouter.ai/settings/privacy）。</string>
     <string name="tts_online_failed_other">在线语音未响应。</string>
     <string name="tts_online_failed_spoken_local">改用本地语音回答。</string>
     <string name="tts_online_failed_silent">本地语音不可用，回答仅显示在屏幕上。</string>
 
     <!-- TTS: keys for online voices (Wave N) -->
-    <string name="settings_tts_keys_header">在线语音密钥</string>
-    <string name="settings_tts_keys_openrouter_hint">密钥和模型取自「集成」→「AI 连接」。</string>
+    <string name="settings_tts_keys_openrouter_hint">在线 Gemini 和 Seed 语音需要 OpenRouter 密钥，请在「连接」页面设置。</string>
     <string name="settings_minimax_provider_label">提供方</string>
     <string name="settings_minimax_provider_official">官方</string>
     <string name="settings_minimax_provider_fal">fal.ai</string>
     <string name="settings_minimax_provider_replicate">Replicate</string>
     <string name="settings_minimax_price_hint">每1000字符 $0.06 · 官方启动最快</string>
-    <string name="settings_minimax_key_saved_placeholder">密钥已保存</string>
 
     <!-- Voice tuning: speed/liveliness sliders + preview (local voices only) -->
-    <string name="settings_tts_tuning_header">本地语音设置</string>
     <string name="settings_tts_rate_label">语速</string>
     <string name="settings_tts_rate_hint">左侧更慢更清晰，右侧更快</string>
     <string name="settings_tts_liveliness_label">语调活泼度</string>
@@ -1438,17 +1426,16 @@
     <string name="settings_tts_preview_button">试听示例</string>
 
     <!-- Agent identity: name + persona + gender -->
-    <string name="settings_agent_section_header">智能体</string>
     <string name="settings_agent_name_label">助手名字</string>
     <string name="settings_agent_name_hint">例如:Leo。建议2-3个音节、发音清晰的词</string>
     <string name="settings_agent_persona_label">性格</string>
     <string name="settings_persona_snarky">毒舌搭档</string>
     <string name="settings_persona_navigator">领航员</string>
     <string name="settings_persona_engineer">随车工程师</string>
-    <string name="settings_agent_gender_label">智能体性别</string>
+    <string name="settings_persona_bad_santa">坏圣诞老人 18+</string>
+    <string name="settings_persona_kind_reindeer">善良驯鹿</string>
     <string name="settings_agent_gender_male">男声</string>
     <string name="settings_agent_gender_female">女声</string>
-    <string name="settings_agent_gender_hint">对所有语音生效：每种音色都有男声和女声版本</string>
     <string name="settings_route_navigator_label">路线导航应用</string>
     <string name="settings_route_navigator_yandex">Yandex 导航</string>
     <string name="settings_route_navigator_dgis">2GIS</string>
@@ -1460,16 +1447,27 @@
     <string name="settings_agent_memory_empty">暂无记忆内容</string>
     <string name="settings_agent_memory_forget_all">全部忘记</string>
     <string name="settings_agent_memory_forget_one">忘记</string>
+    <string name="settings_agent_memory_add">添加</string>
+    <string name="settings_agent_memory_edit">编辑</string>
+    <string name="settings_agent_memory_save">保存</string>
+    <string name="settings_agent_memory_add_title">添加到记忆</string>
+    <string name="settings_agent_memory_edit_title">编辑记忆</string>
+    <string name="settings_agent_memory_field_label">信息或偏好</string>
+    <string name="settings_agent_memory_slot_free">自定义</string>
+    <string name="settings_agent_memory_slot_name">姓名</string>
+    <string name="settings_agent_memory_slot_climate">空调</string>
+    <string name="settings_agent_memory_slot_seat">座椅</string>
+    <string name="settings_agent_memory_slot_charge">充电</string>
+    <string name="settings_agent_memory_slot_nav">导航</string>
 
     <!-- Voice agent (Phase 1) -->
-    <string name="agent_enable_title">语音AI助手</string>
-    <string name="agent_enable_desc">用自己的话回答复杂问题和指令。需要密钥：请在「集成」中设置。</string>
-    <string name="agent_model_shared_caption">智能体的 OpenRouter 密钥和模型在"集成"页中配置</string>
+    <string name="agent_enable_desc">联网后可用自然语言回答任意问题；关闭时仅支持离线控车指令。</string>
+    <string name="agent_model_shared_caption">密钥和模型在「助手」的「连接」页面中配置。</string>
     <string name="agent_chat_open">智能体聊天（调试）</string>
     <string name="agent_test_model_button">测试模型</string>
     <string name="agent_test_model_running">正在测试模型...</string>
     <string name="agent_test_model_result">%1$s：%2$.1f 秒后回复 - \"%3$s\"</string>
-    <string name="agent_test_model_disabled">请先开启智能体，并在「集成」中设置密钥。</string>
+    <string name="agent_test_model_disabled">请先开启智能助手，并在「连接」页面中设置密钥。</string>
     <string name="agent_exa_api_key_label">Exa API Key（网络搜索）</string>
 
     <!-- Voice agent (Wave J): multi-provider LLM connections -->
@@ -1477,16 +1475,13 @@
     <string name="settings_conn_check_ok">模型在 %1$.1f 秒内回复</string>
 
     <!-- Wave J: AI connections -->
-    <string name="settings_ai_connections_header">AI 连接</string>
     <string name="settings_conn_custom_title">自定义连接</string>
-    <string name="settings_conn_configured">已配置</string>
     <string name="settings_conn_api_key_label">API 密钥</string>
     <string name="settings_conn_name_label">名称</string>
     <string name="settings_conn_base_url_label">Base URL</string>
     <string name="settings_conn_model_label">模型 (id)</string>
     <string name="settings_conn_check">检查</string>
     <string name="settings_conn_checking">检查中…</string>
-    <string name="settings_zai_hint">免费方案，回复较慢。适合作为备用。</string>
     <string name="settings_custom_hint">任何兼容 OpenAI 的 API。预设会填入地址和模型，密钥需自备。</string>
     <string name="settings_custom_extra_json_label">附加请求参数 (JSON)</string>
     <string name="settings_custom_extra_json_hint">会加入发送到该服务器的每个请求，例如 {\"thinking\": false} 可关闭推理</string>
@@ -1500,7 +1495,6 @@
     <string name="settings_preset_hint_nanogpt">每月 8$ 订阅，加密货币支付。</string>
     <string name="settings_preset_hint_deepseek">按量付费，莫斯科时间夜间五折。</string>
     <string name="settings_preset_hint_mistral">免费，需手机验证。</string>
-    <string name="settings_models_header">模型选择</string>
     <string name="settings_model_primary">主模型</string>
     <string name="settings_model_fallback">备用模型</string>
     <string name="settings_model_none">无</string>
@@ -1533,9 +1527,9 @@
 
     <!-- Donation dialog + support card -->
     <string name="donate_auto_title">感谢您使用 BYDMate</string>
-    <string name="donate_auto_body">该项目非商业化且完全免费，完全出于个人热情开发维护。如果 BYDMate 对您有帮助，想表示感谢，可以通过 EVM 网络转账 USDT，或通过 ЮMoney 用银行卡支持开发。</string>
+    <string name="donate_auto_body">该项目非商业化且完全免费，完全出于个人热情开发维护。如果 BYDMate 对您有帮助，想表示感谢，可通过 Lava.top（支持全球及独联体银行卡、Apple Pay、PayPal、SBP）、EVM 网络 USDT 或 ЮMoney 支持开发。</string>
     <string name="donate_settings_title">支持项目</string>
-    <string name="donate_settings_body">BYDMate 非商业化且免费。如果想支持开发，请将 USDT 转到下方地址，或通过 ЮMoney 用银行卡支付。</string>
+    <string name="donate_settings_body">BYDMate 非商业化且免费。如果想支持开发，可通过 Lava.top（支持全球及独联体银行卡、Apple Pay、PayPal、SBP）、下方 EVM 网络 USDT 地址或 ЮMoney 支付。</string>
     <string name="donate_qr_hint">用手机摄像头扫描二维码</string>
     <string name="donate_address_label">USDT 地址 · EVM 网络</string>
     <string name="donate_copy_button">复制地址</string>
@@ -1803,12 +1797,11 @@
     <string name="post_restore_intro">设置已恢复。要让一切正常工作，还需：</string>
     <string name="post_restore_overlay">悬浮窗和显示在其他应用上层的窗口</string>
     <string name="post_restore_mic">语音控制所需的麦克风</string>
-    <string name="post_restore_contacts">通过助手拨打电话所需的通讯录</string>
     <string name="post_restore_asr">语音识别模型</string>
     <string name="post_restore_tts">朗读语音：%1$s</string>
     <string name="post_restore_reboot">重启车机，关闭原厂语音助手才会生效</string>
     <string name="post_restore_allow">允许</string>
-    <string name="post_restore_download_asr">下载 226 MB</string>
+    <string name="post_restore_download_asr">下载 %1$d MB</string>
     <string name="post_restore_download">下载</string>
     <string name="post_restore_close">关闭</string>
     <string name="notif_channel_tracking_name">BYDMate：行程记录</string>
@@ -1918,6 +1911,7 @@
     <string name="dispatch_youtube_mode_unknown">未知的 YouTube 模式：%1$s</string>
     <string name="dispatch_no_handler_app">没有可处理的应用：%1$s</string>
     <string name="dispatch_no_permission">没有权限：%1$s</string>
+    <string name="dispatch_navigate_start_failed">无法打开导航应用，请重试</string>
     <string name="window_pane_driver">主驾车窗</string>
     <string name="window_pane_passenger">副驾车窗</string>
     <string name="window_pane_rear_left">左后车窗</string>
@@ -1956,6 +1950,7 @@
     <string name="tg_report_field_openings">未关闭项</string>
     <string name="tg_report_field_tires">胎压</string>
     <string name="tg_report_field_battery_counter">电池电量计数</string>
+    <string name="tg_report_field_sentry">哨兵模式</string>
     <string name="tg_report_header_off">BYDMate：车辆于 %1$s %2$s 熄火</string>
     <string name="tg_report_map_link">在地图上打开</string>
     <string name="tg_report_soc">电量 %1$s</string>
@@ -1970,6 +1965,7 @@
     <string name="tg_report_trip_km_whole">%1$d 公里</string>
     <string name="tg_report_odometer">总里程 %1$,d 公里</string>
     <string name="tg_report_trip_consumption">能耗 %1$.1f kWh/100 公里</string>
+    <string name="tg_report_trip_avg_temp">平均气温 %1$+d°</string>
     <string name="tg_report_trip_time">时间 %1$s 至 %2$s</string>
     <string name="tg_report_trip_energy">电量 %1$.1f kWh</string>
     <string name="tg_report_trip_cost">费用 %1$.2f %2$s</string>
@@ -1989,6 +1985,8 @@
     <string name="tg_report_open_hood">引擎盖</string>
     <string name="tg_report_tires">胎压：%1$s bar</string>
     <string name="tg_report_battery_counter">电池电量计数 %1$.1f kWh</string>
+    <string name="tg_report_sentry_on">哨兵模式：已开启</string>
+    <string name="tg_report_sentry_off">哨兵模式：已关闭</string>
     <string name="tg_report_tire_fl">左前 %1$s</string>
     <string name="tg_report_tire_fr">右前 %1$s</string>
     <string name="tg_report_tire_rl">左后 %1$s</string>
@@ -2015,6 +2013,7 @@
     <string name="tg_report_field_openings_desc">车门、车窗、天窗、后备箱、引擎盖</string>
     <string name="tg_report_field_tires_desc">全部四个车轮</string>
     <string name="tg_report_field_battery_counter_desc">电池累计消耗的 kWh</string>
+    <string name="tg_report_field_sentry_desc">哨兵模式开启或关闭状态</string>
     <string name="settings_tg_report_off_title">熄火时发送报告</string>
     <string name="settings_tg_report_off_hint">熄火后的最初几秒内通过车辆的移动网络发送报告。如果没有网络，报告会在下次启动时送达。</string>
     <string name="settings_tg_report_off_no_bot">请先在上方连接 Telegram 机器人。</string>
@@ -2131,6 +2130,10 @@
     <string name="auto_ui_err_one_shot_invalid">请选择一次性条件的日期和时间</string>
     <string name="auto_ui_err_one_shot_or">一次性条件只能与「全部条件」一起使用</string>
     <string name="auto_ui_err_one_shot_event">一次性条件只能与车辆参数组合</string>
+    <string name="auto_ui_err_power_off_or">「车辆熄火」只能与「全部条件」一起使用</string>
+    <string name="auto_ui_err_power_off_event">「车辆熄火」只能与车辆参数组合</string>
+    <string name="auto_ui_err_power_off_action">熄火时只能抬起雨刮：其他动作在应用关闭后无法执行</string>
+    <string name="automation_trigger_type_power_off">车辆熄火</string>
     <string name="auto_ui_err_one_shot_twice">规则只能有一个一次性条件</string>
     <string name="auto_ui_event_warn">%1$s会立即启动规则，其他条件不会被检查。</string>
     <string name="auto_ui_event_warn_hint">如需检查这些条件，请为它们单独创建规则。</string>
@@ -2413,6 +2416,12 @@
     <string name="tyre_why_only_p">只能在 P 挡写入。</string>
     <string name="tyre_not_l3_title">此车辆不支持写入编号。</string>
     <string name="tyre_not_l3_text">车轮模块的应答与 Leopard 3 不一致，因此不冒险写入。编号可以查看，套装可以保存。</string>
+    <string name="tyre_probe_button">检查权限</string>
+    <string name="tyre_probe_running">正在询问模块…</string>
+    <string name="tyre_probe_hint">此按钮只询问模块是否允许写入编号，本身不写入任何内容。仅限 P 挡。</string>
+    <string name="tyre_probe_accepted">模块已开放访问。未尝试写入本身，未写入任何内容。</string>
+    <string name="tyre_probe_rejected">模块拒绝写入。未写入任何内容。</string>
+    <string name="tyre_probe_no_session">模块没有让检查开始。未写入任何内容。</string>
 
     <!-- Overlay permission screen fallback (#454) -->
     <string name="overlay_permission_screen_unavailable">此固件没有「悬浮窗」权限设置页面</string>
@@ -2427,4 +2436,503 @@
     <string name="auto_ui_phrase_bt_connected">蓝牙：已连接「%1$s」</string>
     <string name="auto_ui_phrase_bt_disconnected">蓝牙：已断开「%1$s」</string>
     <string name="auto_ui_miss_bt_device">请为条件 %1$d 选择蓝牙设备</string>
+
+    <!-- Phone QR key entry page and result messages -->
+    <string name="keypage_title">助手密钥</string>
+    <string name="keypage_key_label">密钥</string>
+    <string name="keypage_url_label">服务器地址</string>
+    <string name="keypage_model_label">模型</string>
+    <string name="keypage_submit">发送到车机</string>
+    <string name="keypage_error_empty">请输入密钥。</string>
+    <string name="keypage_error_has_spaces">密钥不能包含空格。</string>
+    <string name="keypage_error_too_long">密钥太长。</string>
+    <string name="keypage_error_not_ascii">密钥只能包含英文字母、数字和符号。</string>
+    <string name="keypage_error_url_not_https">服务器地址必须以 https:// 开头。</string>
+    <string name="keypage_error_url_invalid">服务器地址格式有误。</string>
+    <string name="keypage_error_model_empty">请输入模型名称。</string>
+    <string name="keypage_error_timeout">车机未响应，请重试。</string>
+    <string name="keypage_result_working">密钥有效，已保存到车机。</string>
+    <string name="keypage_result_saved">密钥已保存到车机。</string>
+    <string name="keypage_result_saved_unchecked_reason">密钥已保存。无法验证：%1$s。请稍后在车机上点击“检查”进行验证。</string>
+    <string name="keypage_result_rejected_reason">密钥无效：%1$s。请检查后重试。</string>
+    <string name="keypage_reason_key_invalid">密钥无效或已停用</string>
+    <string name="keypage_reason_no_credit">账户余额不足</string>
+    <string name="keypage_reason_model_or_address">服务器未找到该模型或地址</string>
+    <string name="keypage_reason_model_unavailable">该模型不可用，请选择其他模型</string>
+    <string name="keypage_reason_http">服务器返回错误 %1$d</string>
+    <string name="keypage_reason_no_connection">无法连接服务器</string>
+    <string name="keypage_reason_server_busy">服务器繁忙</string>
+
+    <!-- Assistant setup wizard -->
+    <string name="setup_title">助手向导</string>
+    <string name="setup_step_counter">第 %1$d 步，共 %2$d 步</string>
+    <string name="setup_close_cd">关闭</string>
+    <string name="setup_back">上一步</string>
+    <string name="setup_skip">跳过</string>
+    <string name="setup_next">下一步</string>
+    <string name="setup_done">完成</string>
+    <string name="setup_step_mode">工作模式</string>
+    <string name="setup_step_connection">连接方式</string>
+    <string name="setup_step_key">密钥</string>
+    <string name="setup_step_voice">语音</string>
+    <string name="setup_step_recognition">语音识别</string>
+    <string name="setup_step_button">按键</string>
+    <string name="setup_step_test">测试</string>
+    <string name="setup_mode_q">助手以哪种方式工作？</string>
+    <string name="setup_mode_hint">之后可随时修改。</string>
+    <string name="setup_conn_q">通过哪种服务连接？</string>
+    <string name="setup_conn_hint">密钥只需输入一次，仅按实际请求计费。</string>
+    <string name="setup_key_q_openrouter">OpenRouter 密钥</string>
+    <string name="setup_key_q_google">Google 密钥</string>
+    <string name="setup_key_q_custom">自定义连接</string>
+    <string name="setup_key_hint">用手机扫码输入，或直接在车机上输入密钥。</string>
+    <string name="setup_voice_q">选择回复语音</string>
+    <string name="setup_voice_hint">点击语音即可选中，右侧按钮可试听示例。</string>
+    <string name="setup_asr_q">语音识别</string>
+    <string name="setup_asr_hint">让助手离线也能听懂您的话。</string>
+    <string name="setup_btn_q">方向盘按键</string>
+    <string name="setup_btn_hint">用此按键唤醒助手。</string>
+    <string name="setup_test_q">试一下</string>
+    <string name="setup_test_hint">按下方向盘按键并说出这句话。</string>
+    <string name="setup_mode_offline_title">仅车辆控制命令</string>
+    <string name="setup_mode_offline_badge">无需联网</string>
+    <string name="setup_mode_offline_desc">车窗、空调、加热、音乐。免费，离线可用。</string>
+    <string name="setup_mode_smart_title">智能助手</string>
+    <string name="setup_mode_smart_badge">推荐</string>
+    <string name="setup_mode_smart_desc">听懂自然表达、回答问题、找充电站并规划路线。需要密钥和网络。</string>
+    <string name="setup_conn_openrouter_desc">一个密钥同时用于智能助手和 Gemini、Seed 在线语音，余额自行充值。</string>
+    <string name="setup_conn_google_title">直连 Google</string>
+    <string name="setup_conn_google_desc">Google 提供免费每日额度。</string>
+    <string name="setup_conn_google_warn">并非所有国家可用：在 Google 受限地区无法连接。</string>
+    <string name="setup_conn_custom_title">自定义连接</string>
+    <string name="setup_conn_custom_desc">高级选项：填写服务器地址、密钥和模型。</string>
+    <string name="setup_conn_no_key_prompt">还没有密钥？点击显示二维码，用手机打开获取页面。</string>
+    <string name="setup_conn_no_key_qr_hint">用手机相机扫码即可打开获取密钥的页面</string>
+    <string name="setup_key_wifi_caption">手机和车机需在同一 Wi-Fi 网络</string>
+    <string name="setup_key_qr_troubleshoot_hint">打不开？请关闭手机上的 VPN。如果手机连接了车机热点，请暂时关闭手机移动数据一分钟。</string>
+    <string name="setup_key_no_wifi">请将车机连接 Wi-Fi 或开启热点，以便从手机发送密钥。</string>
+    <string name="setup_key_from_phone_heading">通过手机</string>
+    <string name="setup_key_from_phone_desc">扫码打开页面，粘贴密钥后点击“发送到车机”。</string>
+    <string name="setup_key_in_car_heading">或直接在车机输入</string>
+    <string name="setup_key_input_placeholder">输入密钥</string>
+    <string name="setup_key_url_placeholder">https://…</string>
+    <string name="setup_key_paste">粘贴</string>
+    <string name="setup_key_check">验证</string>
+    <string name="setup_key_save">保存</string>
+    <string name="setup_key_waiting">正在等待手机发送密钥…</string>
+    <string name="setup_key_checking">正在验证密钥…</string>
+    <string name="setup_key_working">密钥有效</string>
+    <string name="setup_key_saved">密钥已保存</string>
+    <string name="setup_key_model_line">模型：%1$s</string>
+    <string name="setup_key_session_expired">二维码已过期，请刷新后重新发送。</string>
+    <string name="setup_key_session_blocked">错误次数过多，请刷新二维码。</string>
+    <string name="setup_key_new_qr">刷新二维码</string>
+    <string name="setup_voice_offline_heading">离线语音</string>
+    <string name="setup_voice_online_heading">在线语音，更自然</string>
+    <string name="setup_voice_gender_word_male">男声</string>
+    <string name="setup_voice_gender_word_female">女声</string>
+    <string name="setup_voice_local_meta">%1$s · %2$d MB</string>
+    <string name="setup_voice_gemini_meta">OpenRouter 密钥</string>
+    <string name="setup_voice_minimax_meta">自有 MiniMax 密钥</string>
+    <string name="setup_voice_listen_cd">试听</string>
+    <string name="setup_voice_delete_cd">删除语音</string>
+    <string name="setup_voice_offline_fallback">无网络时自动使用离线语音播报。</string>
+    <string name="setup_voice_download_failed">下载失败</string>
+    <string name="tts_seed_voice_pavel">帕维尔</string>
+    <string name="tts_seed_voice_vlad">弗拉德</string>
+    <string name="tts_seed_voice_m11">M11</string>
+    <string name="tts_seed_voice_vadim">瓦季姆</string>
+    <string name="tts_seed_voice_newstamer">帖木儿兰，新闻</string>
+    <string name="tts_seed_voice_cstamer">帖木儿兰，客服</string>
+    <string name="tts_seed_voice_audiobooktamerl">帖木儿兰，有声书</string>
+    <string name="tts_seed_voice_ben">本</string>
+    <string name="tts_seed_voice_audiobookmale602">有声书 602</string>
+    <string name="tts_seed_voice_audiobookolen">奥莱娜，有声书</string>
+    <string name="tts_seed_voice_irinae">伊琳娜</string>
+    <string name="tts_seed_voice_csirina">伊琳娜，客服</string>
+    <string name="tts_seed_voice_liveolena">奥莱娜，生动</string>
+    <string name="tts_seed_voice_af07">AF07</string>
+    <string name="tts_seed_voice_emoserafima">谢拉菲玛</string>
+    <string name="tts_seed_voice_cs902">CS902</string>
+    <string name="tts_seed_voice_natasha">娜塔莎</string>
+    <string name="setup_asr_desc">俄语和英语离线语音识别模型，约 153 MB，只需下载一次。</string>
+    <string name="setup_asr_desc_es">西班牙语离线语音识别模型 Canary 180M，约 147 MB，只需下载一次。</string>
+    <string name="setup_asr_background_hint">可以先继续下一步，下载会在后台完成。</string>
+    <string name="setup_asr_done">已完成</string>
+    <string name="setup_asr_retry">重试</string>
+    <string name="setup_btn_prompt">请按下方向盘上用于唤醒助手的按键。</string>
+    <string name="setup_btn_current_label">当前</string>
+    <string name="setup_btn_remembered">已记住。如需更换，直接按另一个按键。</string>
+    <string name="setup_btn_mic_needed">没有麦克风权限，助手无法听到您说话</string>
+    <string name="setup_btn_mic_allow">允许</string>
+    <string name="setup_test_say_heading">请说</string>
+    <string name="setup_test_sample_phrase">“电池电量是多少？”</string>
+    <string name="setup_test_heard_heading">助手听到了</string>
+    <string name="setup_test_ok">正常！</string>
+    <string name="setup_test_answer_quoted">“%1$s”</string>
+    <string name="setup_test_failed_generic">未能识别，请再按一次按键并重试。</string>
+    <string name="welcome_finish_done">完成</string>
+    <string name="welcome_setup_assistant">配置助手</string>
+
+    <!-- Assistant settings pages & custom currency -->
+    <string name="settings_assistant_status_on">助手已开启</string>
+    <string name="settings_assistant_status_off">助手已关闭</string>
+    <string name="settings_assistant_setup_again">重新设置</string>
+    <string name="settings_assistant_key_checked_today">密钥已于今日 %1$s 验证</string>
+    <string name="settings_assistant_key_checked_date">密钥已于 %1$s 验证</string>
+    <string name="settings_assistant_key_failed">密钥验证未通过</string>
+    <string name="settings_assistant_key_unchecked">密钥未验证</string>
+    <string name="settings_assistant_works_offline">离线运行</string>
+    <string name="settings_assistant_tile_change">修改 ›</string>
+    <string name="settings_assistant_tile_offline">离线</string>
+    <string name="settings_assistant_voice_offline_sub">离线</string>
+    <string name="settings_assistant_voice_online_sub">在线</string>
+    <string name="settings_assistant_voice_off">已关闭</string>
+    <string name="settings_assistant_persona_header">名称与性格</string>
+    <string name="settings_assistant_more_title">更多</string>
+    <string name="settings_assistant_more_hint">语音识别、日志、对话、自带比亚迪助手</string>
+    <string name="settings_conn_key_not_set">未设置密钥</string>
+    <string name="settings_conn_custom_empty">未配置。需填写服务器地址、密钥和模型。</string>
+    <string name="settings_conn_status_ok_today">正常，今日 %1$s 已验证</string>
+    <string name="settings_conn_status_ok_date">正常，%1$s 已验证</string>
+    <string name="settings_conn_status_failed">验证未通过</string>
+    <string name="settings_conn_status_unchecked">未验证</string>
+    <string name="settings_conn_from_phone">手机扫码</string>
+    <string name="settings_conn_enter_key">输入密钥</string>
+    <string name="settings_conn_configure">配置</string>
+    <string name="settings_conn_delete_key">删除密钥</string>
+    <string name="settings_conn_open_connection">连接</string>
+    <string name="settings_conn_model_section">模型</string>
+    <string name="settings_btn_assign_other">重新指定</string>
+    <string name="settings_btn_assign_hint">点击「重新指定」后，请按下方向盘上要使用的按键。</string>
+    <string name="settings_currency_custom_item">自定义货币…</string>
+    <string name="settings_currency_custom_title">自定义货币</string>
+    <string name="settings_currency_custom_hint">价格中的显示符号</string>
+    <string name="settings_currency_custom_example">示例：0.45 %1$s / kWh</string>
+    <string name="settings_currency_custom_save">保存</string>
+    <string name="setup_step_language">语言</string>
+    <string name="setup_lang_q">用哪种语言与助手对话？</string>
+    <string name="setup_lang_hint">之后可在设置中更改。</string>
+    <string name="setup_lang_online_badge">需联网</string>
+    <string name="setup_mode_offline_disabled_lang">此语言仅支持联网使用</string>
+    <string name="setup_conn_disabled_online_lang">此语言的语音识别需要通过 OpenRouter 密钥运行</string>
+    <string name="setup_asr_desc_online">此语言的语音通过 OpenRouter 密钥在云端识别。只需下载语音检测器，2 MB。</string>
+    <string name="setup_asr_hint_online">让助手识别说话的开始和结束。</string>
+    <string name="setup_asr_vad_ready">语音检测器已就绪</string>
+    <string name="setup_asr_vad_failed">下载语音检测器失败</string>
+    <string name="settings_assistant_lang_offline_and_online">离线和在线</string>
+    <string name="settings_assistant_lang_online_only">仅在线</string>
+    <string name="settings_assistant_lang_page_title">助手语言</string>
+    <string name="settings_lang_need_recognition">此语言需要下载语音识别模型，%1$d MB</string>
+    <string name="settings_lang_need_vad">需要下载语音检测器，2 MB</string>
+    <string name="settings_lang_need_openrouter">需要 OpenRouter 密钥：此语言的语音在云端识别</string>
+    <string name="settings_lang_need_voice">需要下载语音</string>
+    <string name="settings_lang_action_download">下载</string>
+    <string name="settings_lang_ready">此语言已全部就绪</string>
+    <string name="settings_agent_locked_desc">此语言下助手仅支持联网工作</string>
+
+    <!-- Setup presets (bydmate_setup_*.json) -->
+    <string name="settings_preset_header">设置预设</string>
+    <string name="settings_preset_save_title">保存预设</string>
+    <string name="settings_preset_save_desc">下载目录中的 bydmate_setup_*.json 文件：仅包含设置，不含密钥、地点和行程</string>
+    <string name="settings_preset_apply_title">应用预设</string>
+    <string name="settings_preset_apply_desc">从下载目录选择 bydmate_setup_*.json 文件，确认变更后再应用</string>
+    <string name="settings_preset_apply_button">选择文件</string>
+    <string name="settings_preset_applied">预设已应用：更新了 %1$d 项设置</string>
+    <string name="settings_preset_name_title">保存预设</string>
+    <string name="settings_preset_name_label">预设名称</string>
+    <string name="settings_preset_save_note">文件仅包含应用设置，不会导出 API 密钥、令牌、地点、电价或行程记录。</string>
+    <string name="settings_preset_saved_title">预设已保存</string>
+    <string name="settings_preset_saved_file">已保存到下载目录：%1$s</string>
+    <string name="settings_preset_pick_title">选择预设</string>
+    <string name="settings_preset_pick_empty">下载目录中没有 bydmate_setup_*.json 文件</string>
+    <string name="settings_preset_error_too_large">文件过大：设置预设不能超过 64 KB</string>
+    <string name="settings_preset_error_invalid">无法读取预设：文件已损坏或格式无效</string>
+    <string name="settings_preset_error_newer_version">此预设由更新版本的 BYDMate 创建，请更新应用</string>
+    <string name="settings_preset_preview_title_fallback">应用预设</string>
+    <string name="settings_preset_preview_summary">将更改 %1$d 项设置（%2$d 项不变）</string>
+    <string name="settings_preset_preview_nothing">此预设中的所有设置均与当前配置一致或已被跳过。</string>
+    <string name="settings_preset_preview_warnings_title">注意事项</string>
+    <string name="settings_preset_preview_apply_button">应用</string>
+    <string name="settings_preset_field_split_narrow_side">窄屏位置 (1/3)</string>
+    <string name="settings_preset_field_agent_gender">语音性别</string>
+    <string name="settings_preset_warn_missing_package">“%1$s”：未安装应用 %2$s，已跳过</string>
+    <string name="settings_preset_warn_incompatible">“%1$s”：取值与当前设置不兼容，已跳过</string>
+    <string name="settings_preset_warn_overlay_permission">已跳过启用悬浮组件：缺少悬浮窗权限</string>
+    <string name="settings_preset_warn_blind_spot_permission">已跳过盲区摄像头：需要相机和悬浮窗权限</string>
+    <string name="settings_preset_warn_adb_restore_unsupported">当前 Android 版本不支持重启后恢复 ADB，已跳过</string>
+    <string name="settings_preset_warn_direct_projection_forced">此车型的仪表投屏模式已固定，已跳过</string>
+    <string name="settings_preset_warn_reboot_required">部分投屏或分屏设置可能需要重启车机后生效</string>
+    <string name="settings_preset_warn_voice_lang_agent_and_voice">助手语言“%1$s”将切换语音代理模式并选择匹配的语音</string>
+    <string name="settings_preset_warn_voice_lang_agent">助手语言“%1$s”将更改语音代理的工作模式</string>
+    <string name="settings_preset_warn_voice_lang_voice">助手语言“%1$s”将选择匹配的播报语音</string>
+    <string name="settings_preset_warn_unknown_keys">已跳过 %1$d 个未知参数（可能来自其他版本的应用）</string>
+
+    <!-- Wave 3C: Settings IA, Status/HU Monitor, QR Log/Token, Appearance & Lava.top Donate -->
+    <string name="settings_section_status_title">状态与监控</string>
+    <string name="settings_section_appearance_title">外观</string>
+    <string name="settings_section_car_tariffs_title">车辆与电价</string>
+    <string name="settings_section_assistant_title">语音助手</string>
+    <string name="settings_section_screens_widget_title">屏幕与悬浮窗</string>
+    <string name="settings_section_data_services_title">数据与服务</string>
+    <string name="settings_section_help_about_title">帮助与关于</string>
+    <string name="settings_search_placeholder">搜索设置…</string>
+    <string name="settings_search_clear">清除搜索</string>
+    <string name="settings_search_empty">未找到相关设置</string>
+    <string name="donate_lava_label">银行卡 · Lava.top（全球及独联体）</string>
+    <string name="donate_lava_body">支持全球银行卡（$/€）、Apple Pay、PayPal、俄罗斯银行卡及 SBP。用手机打开链接并输入任意金额。</string>
+    <string name="donate_link_copied_toast">链接已复制</string>
+    <string name="keypage_title_telegram">Telegram 机器人令牌</string>
+    <string name="keypage_title_abrp">ABRP 令牌</string>
+    <string name="keypage_title_webhook">Webhook 地址</string>
+    <string name="setup_key_token_placeholder">输入令牌</string>
+    <string name="settings_status_services_header">服务状态</string>
+    <string name="settings_status_all_ok_summary">%1$d/%2$d 正常</string>
+    <string name="settings_status_srv_tracking">数据采集服务</string>
+    <string name="settings_status_srv_vehicle_data">车辆数据</string>
+    <string name="settings_status_srv_adb">ADB 命令助手</string>
+    <string name="settings_status_srv_autostart">开机自启</string>
+    <string name="settings_status_srv_widget">悬浮窗</string>
+    <string name="settings_status_srv_a11y_notif">通知与方向盘按键</string>
+    <string name="settings_status_on">运行中</string>
+    <string name="settings_status_off">已关闭</string>
+    <string name="settings_status_connected">已连接</string>
+    <string name="settings_status_disconnected">无数据</string>
+    <string name="settings_status_needs_permission">缺少权限</string>
+    <string name="settings_status_action_start">启动</string>
+    <string name="settings_status_action_check">检查</string>
+    <string name="settings_status_action_open">打开</string>
+    <string name="settings_status_action_allow">允许</string>
+    <string name="settings_status_action_configure">设置</string>
+    <string name="settings_status_action_repair">启用</string>
+    <string name="settings_hu_monitor_header">车机资源监控</string>
+    <string name="settings_hu_degraded_banner">完整 CPU 传感器与进程列表需要 ADB 命令助手</string>
+    <string name="settings_hu_cpu_label">处理器</string>
+    <string name="settings_hu_temp_label">温度</string>
+    <string name="settings_hu_ram_label">运行内存 (RAM)</string>
+    <string name="settings_hu_app_pss_label">BYDMate (PSS)</string>
+    <string name="settings_hu_ram_value">%1$d / %2$d MB (%3$d%%)</string>
+    <string name="settings_hu_mb_value">%1$d MB</string>
+    <string name="settings_hu_thermal_none">正常</string>
+    <string name="settings_hu_thermal_light">偏温</string>
+    <string name="settings_hu_thermal_moderate">偏热</string>
+    <string name="settings_hu_thermal_severe">高温</string>
+    <string name="settings_hu_thermal_critical">过热</string>
+    <string name="settings_hu_top_procs_header">高负载进程（只读）</string>
+    <string name="settings_hu_col_process">进程</string>
+    <string name="settings_hu_col_cpu">CPU</string>
+    <string name="settings_hu_col_ram">内存</string>
+    <string name="settings_hu_loading">正在采集数据…</string>
+    <string name="settings_hu_storage_label">存储空间</string>
+    <string name="settings_hu_storage_free_of">可用，共 %1$s（已用 %2$d%%）</string>
+    <string name="settings_hu_cpu_sub">系统负载</string>
+    <string name="settings_hu_self_app_badge">当前应用</string>
+    <string name="settings_hu_gb_value">%1$s GB</string>
+    <string name="settings_support_summary_title">技术支持摘要</string>
+    <string name="settings_support_summary_desc">不含个人数据、VIN、坐标与密钥的简短设备与服务状态摘要</string>
+    <string name="settings_support_summary_button">复制支持摘要</string>
+    <string name="settings_support_summary_copied">摘要已复制</string>
+    <string name="settings_log_qr_button">扫码下载日志到手机 (QR)</string>
+    <string name="settings_log_qr_title">下载日志到手机</string>
+    <string name="settings_log_qr_hint">用手机扫描二维码，通过 Wi-Fi 下载 %1$s。</string>
+    <string name="settings_log_qr_no_wifi">请将手机和车机连接到同一 Wi-Fi（或车机热点）后重试。</string>
+    <string name="settings_log_qr_downloaded">文件已下载到手机，服务已停止。</string>
+    <string name="settings_log_qr_timeout">二维码已过期，请刷新后重试。</string>
+    <string name="settings_log_qr_blocked">无效请求过多，请刷新二维码。</string>
+    <string name="settings_log_qr_file_missing">日志文件不存在或无法读取。</string>
+    <string name="settings_log_qr_start_failed">无法启动本地服务，请检查 Wi-Fi 后重试。</string>
+    <string name="settings_log_qr_refresh">刷新二维码</string>
+    <string name="settings_theme_header">外观主题</string>
+    <string name="settings_theme_auto">自动</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_auto_now_dark">自动：当前为深色主题</string>
+    <string name="settings_theme_auto_now_light">自动：当前为浅色主题</string>
+    <string name="settings_car_visual_header">主页车型展示</string>
+    <string name="settings_car_visual_label">背景车型</string>
+    <string name="settings_car_auto_detected">自动识别（%1$s）</string>
+    <string name="settings_car_bg_none">无背景</string>
+    <string name="settings_car_bg_custom_active">自定义图片</string>
+    <string name="settings_car_custom_photo_button">自定义图片</string>
+    <string name="settings_car_custom_photo_clear">移除图片</string>
+    <string name="settings_car_custom_photo_saved">已使用自定义图片</string>
+    <string name="settings_car_custom_photo_error">图片加载失败</string>
+    <string name="settings_screens_tile_widget">悬浮窗</string>
+    <string name="settings_screens_tile_cluster">仪表盘</string>
+    <string name="settings_screens_tile_hud">HUD 抬头显示</string>
+    <string name="settings_screens_tile_blind_spot">盲区影像</string>
+    <string name="settings_screens_tile_split">分屏</string>
+    <string name="settings_tile_open">打开 ›</string>
+    <string name="settings_data_tile_telegram">Telegram</string>
+    <string name="settings_data_tile_abrp">ABRP</string>
+    <string name="settings_data_tile_webhook">Webhook</string>
+    <string name="settings_data_tile_backup">备份与预设</string>
+    <string name="settings_data_not_connected">未连接</string>
+    <string name="settings_data_token_set">已设置令牌</string>
+    <string name="settings_data_token_empty">未设置令牌</string>
+    <string name="settings_data_url_set">已设置地址</string>
+    <string name="settings_data_url_empty">未设置地址</string>
+    <string name="settings_data_qr_toggle">手机扫码输入 (QR)</string>
+    <string name="settings_data_qr_hide">隐藏二维码</string>
+    <string name="settings_help_guides_header">帮助与指南</string>
+    <string name="settings_help_guides_desc">内置更新日志和使用指南支持离线阅读。ADB 检查、自启状态与日志录制位于“状态与监控”。</string>
+    <string name="settings_help_resets_header">诊断重置</string>
+    <string name="settings_about_version_label">应用版本</string>
+    <string name="welcome_restore_backup_link">已有备份或预设？立即恢复 ›</string>
+    <string name="docs_changelog_title">更新日志</string>
+    <string name="docs_changelog_subtitle">按版本查看更新记录与新功能</string>
+    <string name="docs_guide_title">使用指南</string>
+    <string name="docs_guide_subtitle">功能说明、配置与诊断指南</string>
+    <string name="docs_search_changelog_placeholder">搜索版本记录…</string>
+    <string name="docs_search_guide_placeholder">搜索指南…</string>
+    <string name="docs_search_empty">未找到相关内容</string>
+    <string name="docs_load_error">无法加载文档</string>
+    <string name="docs_retry_button">重试</string>
+    <string name="docs_copy_button">复制</string>
+    <string name="docs_copied_toast">已复制</string>
+    <string name="docs_code_label">命令</string>
+    <string name="docs_badge_new">新</string>
+    <string name="docs_update_banner_text">已更新至 v%1$s · 更新内容</string>
+    <string name="docs_update_banner_dismiss">关闭提示</string>
+    <string name="docs_versions_header">版本列表</string>
+    <string name="docs_toc_header">目录</string>
+    <string name="docs_search_results_count">找到 %1$d 项</string>
+    <string name="docs_action_open_settings">在设置中打开</string>
+    <string name="docs_action_open_screen">打开页面</string>
+    <string name="docs_action_open_tariffs">打开电价设置</string>
+    <string name="docs_action_open_donate">支持项目</string>
+    <string name="docs_group_other">其他</string>
+
+    <!-- Year in Review 2026 -->
+    <string name="yir_badge_club">车主年度卡 · 2026</string>
+    <string name="yir_badge_dmi">DM-i · 2026</string>
+    <string name="yir_brand_slogan">您的 BYD 第二大脑</string>
+
+    <string name="yir_role_first_miles_title">初程启航</string>
+    <string name="yir_role_first_miles_subtitle">刚刚加入 BYDMate，精彩记录才刚开始</string>
+    <string name="yir_role_hybrid_trickster_title">混动电驱王</string>
+    <string name="yir_role_hybrid_trickster_subtitle">买的是混动，却当纯电开</string>
+    <string name="yir_role_all_range_tank_title">全能续航王</string>
+    <string name="yir_role_all_range_tank_subtitle">可油可电：没有充电桩也能畅行无阻</string>
+    <string name="yir_role_eco_ninja_title">节能忍者</string>
+    <string name="yir_role_eco_ninja_subtitle">静如清风，能耗比官标更省</string>
+    <string name="yir_role_kilowatt_boss_title">千瓦猛兽</string>
+    <string name="yir_role_kilowatt_boss_subtitle">电池天生为驾驭而生，绝不低调</string>
+    <string name="yir_role_highway_voyager_title">高速远行者</string>
+    <string name="yir_role_highway_voyager_subtitle">高速补能，视野直指远方</string>
+    <string name="yir_role_night_phantom_title">夜行魅影</string>
+    <string name="yir_role_night_phantom_subtitle">城市沉睡之时，道路任你驰骋</string>
+    <string name="yir_role_dawn_driver_title">晨曦先锋</string>
+    <string name="yir_role_dawn_driver_subtitle">早高峰之前，畅享一路绿灯</string>
+    <string name="yir_role_weekend_king_title">周末之王</string>
+    <string name="yir_role_weekend_king_subtitle">工作日蓄力，周末尽情出发</string>
+    <string name="yir_role_mobile_lounge_title">移动会客厅</string>
+    <string name="yir_role_mobile_lounge_subtitle">自带空调与 Wi-Fi 的专属座舱</string>
+    <string name="yir_role_fast_charge_hunter_title">快充猎手</string>
+    <string name="yir_role_fast_charge_hunter_subtitle">一杯咖啡 15 分钟，电量重回 80%</string>
+    <string name="yir_role_home_charger_zen_title">家充禅师</string>
+    <string name="yir_role_home_charger_zen_subtitle">每天清晨满电出发，无需排队</string>
+    <string name="yir_role_city_sprinter_title">都市短跑手</string>
+    <string name="yir_role_city_sprinter_subtitle">短途穿梭，天天在线</string>
+    <string name="yir_role_nonstop_driver_title">永动车轮</string>
+    <string name="yir_role_nonstop_driver_subtitle">停车位难见其影，始终在路上</string>
+    <string name="yir_role_steady_force_title">稳健力量</string>
+    <string name="yir_role_steady_force_subtitle">从容不迫：节奏平稳，尽在掌控</string>
+
+    <plurals name="yir_fact_drive_hours_days">
+        <item quantity="other">累计驾驶 %1$d 小时：约 %2$d 整天相伴 BYD</item>
+    </plurals>
+    <plurals name="yir_fact_idle_climate">
+        <item quantity="other">驻车开空调 %1$d 小时：妥妥的第二客厅</item>
+    </plurals>
+    <string name="yir_fact_cost_per_100">年度百公里平均花费：%1$s</string>
+    <string name="yir_fact_night_home">夜间在家静享谷电慢充</string>
+    <string name="yir_fact_peak_dc">年度充电峰值：%1$d kW，比喝咖啡还快</string>
+    <string name="yir_fact_longest_trip">年度最长单程：%1$s km 一气呵成</string>
+    <string name="yir_fact_peak_hour">出行高峰在 %1$s：避开拥堵更从容</string>
+    <string name="yir_fact_top_weekday">%1$s：你全年最活跃的出行日</string>
+    <string name="yir_fact_top_month">%1$s 是全年最高光月份：%2$s km</string>
+    <string name="yir_fact_day_streak">连续驾驶 %1$d 天，全年不停歇</string>
+    <string name="yir_fact_high_soh_cycles">%1$d 次完整循环仍有 %2$d%% SoH：电池状态极佳</string>
+    <string name="yir_fact_zero_fuel_streak">连续 %1$d 次行程一滴油未用</string>
+    <string name="yir_fact_active_rules">%1$d 条自动化规则每天默默护航</string>
+
+    <string name="yir_unit_kwh">kWh</string>
+    <string name="yir_unit_liters">L</string>
+    <string name="yir_hero_ev_subtitle">百公里平均电耗</string>
+    <string name="yir_hero_record_badge">最佳：%1$s</string>
+    <string name="yir_hero_dmi_on_ev">纯电行驶</string>
+    <string name="yir_hero_dmi_ev_bar">纯电 · %1$s km</string>
+    <string name="yir_hero_dmi_ice_bar">燃油 · %1$s km</string>
+    <string name="yir_hero_dmi_combined_sub">百公里电耗 + 油耗</string>
+    <string name="yir_value_km">%1$s km</string>
+    <plurals name="yir_trips_count">
+        <item quantity="other">%1$s 次行程</item>
+    </plurals>
+    <string name="yir_value_ac_share">%1$d%% AC</string>
+    <string name="yir_label_ac_share">家用慢充</string>
+    <string name="yir_value_dc_share">%1$d%% DC</string>
+    <string name="yir_label_dc_share">快速充电站</string>
+    <string name="yir_label_peak_hour">出行高峰时段</string>
+    <string name="yir_value_hours">%1$s 小时</string>
+    <string name="yir_label_behind_wheel">驾驶时长</string>
+    <string name="yir_label_active_days">出行天数</string>
+    <string name="yir_value_hybrid_cons">%1$s + %2$s L</string>
+    <string name="yir_value_fuel_liters">%1$s L</string>
+    <string name="yir_label_fuel_year">全年油耗</string>
+    <plurals name="yir_days_count">
+        <item quantity="other">%1$s 天</item>
+    </plurals>
+    <string name="yir_label_on_the_road">在路上</string>
+    <string name="yir_value_soh">%1$d%% SoH</string>
+    <string name="yir_label_soh_like_new">状态如新</string>
+    <string name="yir_label_cost_per_100">百公里花费</string>
+    <plurals name="yir_cycles_count">
+        <item quantity="other">%1$s 次循环</item>
+    </plurals>
+    <string name="yir_label_battery">电池循环</string>
+    <string name="yir_value_total_kwh">%1$s kWh</string>
+    <string name="yir_label_total_energy">总耗电量</string>
+
+    <string name="yir_screen_title">2026 年度总结</string>
+    <string name="yir_load_error">无法加载年度总结</string>
+    <string name="yir_qr_page_save_btn">保存图片</string>
+    <string name="yir_qr_page_hint">iPhone (Safari)：长按图片并选择“存储到照片”。Android (Chrome)：点击上方保存图片按钮。</string>
+    <string name="yir_action_qr">扫码下载到手机</string>
+    <string name="yir_action_qr_sub">通过本地 Wi-Fi 传输，无需联网</string>
+    <string name="yir_action_telegram">发送到 Telegram</string>
+    <string name="yir_action_telegram_sub">发送到已连接的 Telegram 机器人</string>
+    <string name="yir_action_telegram_unconfigured">请在设置中配置 Telegram 机器人</string>
+    <string name="yir_action_save">保存到下载目录</string>
+    <string name="yir_action_save_sub">保存 1080×1920 PNG 至下载文件夹</string>
+    <string name="yir_saved_toast">已保存：%1$s</string>
+    <string name="yir_save_error">无法保存年度卡片</string>
+    <string name="yir_tg_sent_toast">卡片已发送至 Telegram</string>
+    <string name="yir_tg_error">无法发送到 Telegram</string>
+    <string name="yir_qr_dialog_title">通过 Wi-Fi 下载卡片</string>
+    <string name="yir_qr_dialog_hint">手机和车机需处于同一 Wi-Fi 网络，用手机扫描二维码即可下载。</string>
+    <string name="yir_qr_no_wifi">请将车机连接至 Wi-Fi 或开启车载热点。</string>
+    <string name="yir_qr_start_failed">无法启动本地下载服务。</string>
+    <string name="yir_empty_state">2026 年暂无行程数据，暂时无法生成年度总结卡片。</string>
+    <string name="yir_settings_title">2026 年度总结</string>
+    <string name="yir_settings_subtitle">专属年度车主纪念卡片</string>
+    <string name="yir_badge_cd">打开 2026 年度总结</string>
+    <string name="yir_unlock_badge">隐藏节日彩蛋 · 2026</string>
+    <string name="yir_unlock_title">已解锁 2 个圣诞语音助手角色！</string>
+    <string name="yir_unlock_subtitle">感谢 2026 年与 BYDMate 一路相伴！祝节日快乐，一路顺风。现在就试试新角色吧：</string>
+    <string name="yir_unlock_santa_title">坏圣诞老人</string>
+    <string name="yir_unlock_santa_tag">18+</string>
+    <string name="yir_unlock_santa_desc">黑色幽默与粗口吐槽风格，嘴硬心细，车控指令精准执行，数据绝不胡说。</string>
+    <string name="yir_unlock_santa_quote">“座椅加热开了，知足吧，这冰天雪地里我还算清醒。”</string>
+    <string name="yir_unlock_santa_cta">启用坏圣诞老人</string>
+    <string name="yir_unlock_reindeer_title">善良驯鹿</string>
+    <string name="yir_unlock_reindeer_tag">节日</string>
+    <string name="yir_unlock_reindeer_desc">热情乐观的圣诞雪橇驯鹿，一路为你加油打气，让每次出行都充满节日气息。</string>
+    <string name="yir_unlock_reindeer_quote">“太棒啦，已经搞定！铃铛叮当响，出发吧！”</string>
+    <string name="yir_unlock_reindeer_cta">启用善良驯鹿</string>
+    <string name="yir_unlock_selected_btn">✓ 已启用</string>
+    <string name="yir_unlock_footer_hint">两个角色均已解锁，可在 设置 → 语音助手 随时切换</string>
+    <string name="yir_unlock_footer_picked">✓ 已启用「%1$s」！可在 设置 → 语音助手 随时切换</string>
+    <string name="yir_unlock_later">稍后</string>
+    <string name="yir_unlock_done">完成</string>
 </resources>

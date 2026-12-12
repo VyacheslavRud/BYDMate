@@ -20,6 +20,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,7 +40,6 @@ class AgentToolsHomeWorkTest {
     private val exa = mockk<ExaSearchClient>(relaxed = true)
     private val openRouterClient = mockk<OpenRouterClient>(relaxed = true)
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
-    private val contactLookup = mockk<ContactLookup>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
 
     private val tools = agentTools(
@@ -56,7 +56,6 @@ class AgentToolsHomeWorkTest {
         exaSearchClient = exa,
         openRouterClient = openRouterClient,
         settingsRepository = settingsRepository,
-        contactLookup = contactLookup,
         context = context,
     ).also {
         it.nowMs = { 1_000_000_000_000L }
@@ -129,5 +128,47 @@ class AgentToolsHomeWorkTest {
             val p = JSONObject(it.payload!!)
             p.has("lat") && !p.has("shortcut")
         }, null) }
+    }
+
+    @Test fun `routeHomeWork matches localized Casa and Trabajo places`() = runTest {
+        coEvery { places.getAllSnapshot() } returns listOf(
+            PlaceEntity(name = "Casa", lat = 40.4168, lon = -3.7038, radiusM = 100),
+        )
+        coEvery { dispatcher.dispatch(any(), any()) } returns DispatchResult(true)
+
+        val homeRoute = tools.routeHomeWork("home", go = true, language = com.bydmate.app.voice.VoiceLanguage.ES)
+        assertTrue(homeRoute.viaPlace)
+        assertNull(homeRoute.error)
+        coVerify { dispatcher.dispatch(match {
+            val p = JSONObject(it.payload!!)
+            it.kind == "navigate" && p.getDouble("lat") == 40.4168 && p.getDouble("lon") == -3.7038
+        }, null) }
+
+        coEvery { places.getAllSnapshot() } returns listOf(
+            PlaceEntity(name = "Trabajo", lat = 40.4531, lon = -3.6883, radiusM = 100),
+        )
+        val workRoute = tools.routeHomeWork("work", go = false, language = com.bydmate.app.voice.VoiceLanguage.ES)
+        assertTrue(workRoute.viaPlace)
+        assertNull(workRoute.error)
+    }
+
+    @Test fun `routeHomeWork for English prefers Home over Casa and ignores unrelated foreign alias`() = runTest {
+        coEvery { dispatcher.dispatch(any(), any()) } returns DispatchResult(true)
+        coEvery { places.getAllSnapshot() } returns listOf(
+            PlaceEntity(name = "Casa", lat = 40.4168, lon = -3.7038, radiusM = 100),
+            PlaceEntity(name = "Home", lat = 51.5074, lon = -0.1278, radiusM = 100),
+        )
+        val enHome = tools.routeHomeWork("home", go = true, language = com.bydmate.app.voice.VoiceLanguage.EN)
+        assertTrue(enHome.viaPlace)
+        coVerify { dispatcher.dispatch(match {
+            val p = JSONObject(it.payload!!)
+            it.kind == "navigate" && p.getDouble("lat") == 51.5074 && p.getDouble("lon") == -0.1278
+        }, null) }
+
+        coEvery { places.getAllSnapshot() } returns listOf(
+            PlaceEntity(name = "Casa", lat = 40.4168, lon = -3.7038, radiusM = 100),
+        )
+        val enFallback = tools.routeHomeWork("home", go = true, language = com.bydmate.app.voice.VoiceLanguage.EN)
+        assertEquals(false, enFallback.viaPlace)
     }
 }

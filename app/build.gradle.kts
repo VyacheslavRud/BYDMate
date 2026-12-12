@@ -1,3 +1,4 @@
+import com.bydmate.docs.GenerateInAppDocsTask
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -30,8 +31,8 @@ android {
         // on DiLink Android 12 (requestLegacyExternalStorage works).
         // targetSdk 30+ would break listFiles() on /storage/emulated/0/energydata/
         targetSdk = 29
-        versionCode = 528
-        versionName = "4.5.1"
+        versionCode = 537
+        versionName = "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -154,6 +155,24 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        val variantSlug = variant.name.replaceFirstChar { it.uppercase() }
+        val taskProvider = tasks.register<GenerateInAppDocsTask>("generate${variantSlug}InAppDocs") {
+            changelogRu.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+            changelogEn.set(rootProject.layout.projectDirectory.file("CHANGELOG.en.md"))
+            guideRu.set(rootProject.layout.projectDirectory.file("README.md"))
+            guideEn.set(rootProject.layout.projectDirectory.file("README.en.md"))
+            failOnPrivateTerms.set(variant.buildType == "release")
+            outputDir.set(layout.buildDirectory.dir("generated/assets/docs/${variant.name}"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            taskProvider,
+            GenerateInAppDocsTask::outputDir,
+        )
+    }
+}
+
 // AC-12: a publishable release APK must be signed. Debug and CI builds are
 // unaffected; explicit escape hatch for exotic cases.
 gradle.taskGraph.whenReady {
@@ -264,6 +283,9 @@ dependencies {
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-1.13.3.aar"))
     // tar.bz2 unpack for downloaded piper voice archives
     implementation("org.apache.commons:commons-compress:1.27.1")
+
+    // Pure-Java QR code encoder for phone key-entry and setup links
+    implementation("io.nayuki:qrcodegen:1.8.0")
 }
 
 // Coverage report only — no verification rule, nothing fails on a low number.

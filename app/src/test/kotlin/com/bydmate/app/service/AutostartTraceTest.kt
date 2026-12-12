@@ -2,6 +2,8 @@ package com.bydmate.app.service
 
 import com.bydmate.app.diagnostics.TraceSanitizer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -59,7 +61,6 @@ class AutostartTraceTest {
             AutostartTrace.TRIGGER_A11Y,
             AutostartTrace.TRIGGER_WELCOME,
             AutostartTrace.SOURCE_TASK_REMOVED,
-            AutostartTrace.workerTrigger(AutostartTrace.SOURCE_SCREEN_ON),
             AutostartTrace.KEY_COLD_BOOT, "cold_boot_guard", "screen_off_at_start",
         ).forEach { assertEquals(it, TraceSanitizer.value(it)) }
     }
@@ -78,6 +79,21 @@ class AutostartTraceTest {
         }
     }
 
+    // A null-intent restart after a process kill loses the cold_boot extra: on Android 12 it is
+    // guarded like a cold boot, so a parked reboot cannot slip past the guard that way.
+    @Test fun `a sticky restart is a cold boot only on Android 12`() {
+        assertTrue(AutostartTrace.serviceColdBoot(sdk = 32, hasIntent = false, coldBootExtra = false))
+        assertTrue(AutostartTrace.serviceColdBoot(sdk = 31, hasIntent = false, coldBootExtra = false))
+        assertFalse(AutostartTrace.serviceColdBoot(sdk = 29, hasIntent = false, coldBootExtra = false))
+        assertFalse(AutostartTrace.serviceColdBoot(sdk = 33, hasIntent = false, coldBootExtra = false))
+    }
+
+    @Test fun `a start intent is a cold boot only when it carries the cold_boot extra`() {
+        assertTrue(AutostartTrace.serviceColdBoot(sdk = 32, hasIntent = true, coldBootExtra = true))
+        assertFalse(AutostartTrace.serviceColdBoot(sdk = 32, hasIntent = true, coldBootExtra = false))
+        assertFalse(AutostartTrace.serviceColdBoot(sdk = 29, hasIntent = true, coldBootExtra = false))
+    }
+
     @Test fun `coldBootGuardApplies is true only on Android 12`() {
         assertEquals(false, AutostartTrace.coldBootGuardApplies(29))
         assertEquals(false, AutostartTrace.coldBootGuardApplies(30))
@@ -85,5 +101,21 @@ class AutostartTraceTest {
         assertEquals(true, AutostartTrace.coldBootGuardApplies(32))
         assertEquals(false, AutostartTrace.coldBootGuardApplies(33))
         assertEquals(false, AutostartTrace.coldBootGuardApplies(34))
+    }
+
+    @Test fun `quickBootOff constants match the DiLink 5 system property`() {
+        assertEquals("sys.shutdown.requested", AutostartTrace.PROP_SHUTDOWN_REQUESTED)
+        assertEquals("QuickBoot", AutostartTrace.VALUE_QUICKBOOT)
+    }
+
+    @Test fun `isQuickBootOff is true only on Android 12 when shutdown property is exact QuickBoot`() {
+        assertEquals(true, AutostartTrace.isQuickBootOff(31, "QuickBoot"))
+        assertEquals(true, AutostartTrace.isQuickBootOff(32, "QuickBoot"))
+        assertEquals(false, AutostartTrace.isQuickBootOff(30, "QuickBoot"))
+        assertEquals(false, AutostartTrace.isQuickBootOff(33, "QuickBoot"))
+        assertEquals(false, AutostartTrace.isQuickBootOff(31, null))
+        assertEquals(false, AutostartTrace.isQuickBootOff(31, ""))
+        assertEquals(false, AutostartTrace.isQuickBootOff(31, "0userrequested"))
+        assertEquals(false, AutostartTrace.isQuickBootOff(31, "quickboot"))
     }
 }

@@ -1,33 +1,26 @@
 package com.bydmate.app.ui.settings
 
-import android.net.Uri
 import com.bydmate.app.data.charging.ChargeConnector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.res.stringResource
 import com.bydmate.app.R
-import com.bydmate.app.agent.LlmAgentBackend
 import com.bydmate.app.data.repository.SettingsRepository
-import com.bydmate.app.ui.theme.*
+import com.bydmate.app.ui.theme.BydTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,10 +53,13 @@ internal fun BatterySection(
     viewModel: SettingsViewModel,
     onOpenTariffPeriods: () -> Unit,
 ) {
+    val colors = BydTheme.colors
+    val vehicleKind by viewModel.vehicleKind.collectAsStateWithLifecycle()
+    val isHybrid = vehicleKind == com.bydmate.app.data.nativestack.VehicleKind.HYBRID
     SectionHeader(text = stringResource(R.string.settings_battery_section_header))
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
+        colors = CardDefaults.cardColors(containerColor = colors.cardSurfaceElevated),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -86,19 +82,16 @@ internal fun BatterySection(
                 onSelect = { idx -> viewModel.saveChargeConnector(ChargeConnector.entries[idx]) },
             )
             SettingDivider()
-            val vehicleKind by viewModel.vehicleKind.collectAsStateWithLifecycle()
             SettingActionRow(
                 title = stringResource(R.string.settings_tariff_periods_title),
-                description = currentTariffPeriodSummary(
-                    state, hybrid = vehicleKind == com.bydmate.app.data.nativestack.VehicleKind.HYBRID,
-                ),
+                description = currentTariffPeriodSummary(state, hybrid = isHybrid),
                 buttonLabel = stringResource(R.string.settings_tariff_periods_button),
                 onClick = { viewModel.showTariffPeriods(); onOpenTariffPeriods() },
                 style = SettingButtonStyle.Primary
             )
             SettingHint(stringResource(R.string.settings_tariff_periods_hint))
             state.tariffRecalcStatus?.let {
-                Text(it, color = AccentGreen, fontSize = 12.sp)
+                Text(it, color = colors.accentGreen, fontSize = 12.sp)
             }
         }
     }
@@ -106,7 +99,7 @@ internal fun BatterySection(
     SectionHeader(text = stringResource(R.string.settings_consumption_section_header))
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
+        colors = CardDefaults.cardColors(containerColor = colors.cardSurfaceElevated),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -131,49 +124,56 @@ internal fun BatterySection(
         }
     }
 
-    SectionHeader(text = stringResource(R.string.settings_range_calc_section_header))
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    if (!isHybrid) {
+        SectionHeader(text = stringResource(R.string.settings_range_calc_section_header))
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.cardSurfaceElevated),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            SettingChipRow(
-                title = stringResource(R.string.settings_range_calc_method_label),
-                description = stringResource(R.string.settings_range_calc_method_desc),
-                options = listOf(
-                    stringResource(R.string.settings_range_calc_auto),
-                    stringResource(R.string.settings_range_calc_manual),
-                ),
-                selectedIndex = if (state.rangeCalcMethod == SettingsRepository.RANGE_CALC_MANUAL) 1 else 0,
-                onSelect = { idx ->
-                    viewModel.saveRangeCalcMethod(
-                        if (idx == 1) SettingsRepository.RANGE_CALC_MANUAL else SettingsRepository.RANGE_CALC_AUTO
-                    )
-                },
-            )
-            if (state.rangeCalcMethod == SettingsRepository.RANGE_CALC_MANUAL) {
-                SettingDivider()
-                SettingActionRow(
-                    title = stringResource(R.string.settings_range_calc_edit_table_button),
-                    description = stringResource(R.string.settings_range_calc_edit_table_desc),
-                    buttonLabel = stringResource(R.string.settings_range_calc_edit_table_button),
-                    onClick = { viewModel.showManualRangeTableDialog() },
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingChipRow(
+                    title = stringResource(R.string.settings_range_calc_method_label),
+                    description = stringResource(R.string.settings_range_calc_method_desc),
+                    options = listOf(
+                        stringResource(R.string.settings_range_calc_auto),
+                        stringResource(R.string.settings_range_calc_manual),
+                    ),
+                    selectedIndex = if (state.rangeCalcMethod == SettingsRepository.RANGE_CALC_MANUAL) 1 else 0,
+                    onSelect = { idx ->
+                        viewModel.saveRangeCalcMethod(
+                            if (idx == 1) SettingsRepository.RANGE_CALC_MANUAL else SettingsRepository.RANGE_CALC_AUTO
+                        )
+                    },
                 )
+                if (state.rangeCalcMethod == SettingsRepository.RANGE_CALC_MANUAL) {
+                    SettingDivider()
+                    SettingActionRow(
+                        title = stringResource(R.string.settings_range_calc_edit_table_button),
+                        description = stringResource(R.string.settings_range_calc_edit_table_desc),
+                        buttonLabel = stringResource(R.string.settings_range_calc_edit_table_button),
+                        onClick = { viewModel.showManualRangeTableDialog() },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun IntegrationsSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+internal fun AbrpSettingsBlock(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    qrEntryContent: (@Composable () -> Unit)? = null,
+) {
+    val colors = BydTheme.colors
     SectionHeader(text = stringResource(R.string.settings_abrp_section_header))
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
+        colors = CardDefaults.cardColors(containerColor = colors.cardSurfaceElevated),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -194,6 +194,7 @@ internal fun IntegrationsSection(state: SettingsUiState, viewModel: SettingsView
                 keyboardType = KeyboardType.Password,
                 secret = true
             )
+            qrEntryContent?.invoke()
             SettingToggleRow(
                 title = stringResource(R.string.settings_abrp_location_label),
                 traceId = "abrp_location",
@@ -208,15 +209,23 @@ internal fun IntegrationsSection(state: SettingsUiState, viewModel: SettingsView
                 style = SettingButtonStyle.Primary,
             )
             state.abrpSaveStatus?.let {
-                Text(it, color = AccentGreen, fontSize = 12.sp)
+                Text(it, color = colors.accentGreen, fontSize = 12.sp)
             }
         }
     }
+}
 
+@Composable
+internal fun WebhookSettingsBlock(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    qrEntryContent: (@Composable () -> Unit)? = null,
+) {
+    val colors = BydTheme.colors
     SectionHeader(text = stringResource(R.string.settings_webhook_section_header))
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
+        colors = CardDefaults.cardColors(containerColor = colors.cardSurfaceElevated),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -236,6 +245,7 @@ internal fun IntegrationsSection(state: SettingsUiState, viewModel: SettingsView
                 onValueChange = { viewModel.updateWebhookUrl(it) },
                 keyboardType = KeyboardType.Uri,
             )
+            qrEntryContent?.invoke()
             SettingsTextField(
                 label = stringResource(R.string.settings_webhook_secret_label),
                 value = state.webhookSecret,
@@ -257,176 +267,8 @@ internal fun IntegrationsSection(state: SettingsUiState, viewModel: SettingsView
                 style = SettingButtonStyle.Primary,
             )
             state.webhookSaveStatus?.let {
-                Text(it, color = AccentGreen, fontSize = 12.sp)
+                Text(it, color = colors.accentGreen, fontSize = 12.sp)
             }
         }
-    }
-
-    SectionHeader(text = stringResource(R.string.settings_ai_connections_header))
-
-    ConnectionCard(
-        title = "OpenRouter",
-        configured = state.openRouterConfigured,
-        testResult = state.connTestResults["openrouter"],
-        testRunning = state.connTestRunning == "openrouter",
-        onTest = { viewModel.testConnection("openrouter") },
-    ) {
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_api_key_label),
-            value = state.openRouterApiKey,
-            onValueChange = { viewModel.saveOpenRouterApiKey(it) },
-            keyboardType = KeyboardType.Password,
-            secret = true
-        )
-        SettingActionRow(
-            title = stringResource(R.string.settings_openrouter_model_pick),
-            buttonLabel = if (state.openRouterModelName.isNotBlank())
-                stringResource(R.string.settings_openrouter_model_selected, state.openRouterModelName)
-            else stringResource(R.string.settings_openrouter_model_pick),
-            onClick = { viewModel.showModelPicker() },
-            enabled = state.openRouterApiKey.isNotBlank(),
-        )
-    }
-
-    ConnectionCard(
-        title = "z.ai",
-        configured = state.zaiConfigured,
-        testResult = state.connTestResults["zai"],
-        testRunning = state.connTestRunning == "zai",
-        onTest = { viewModel.testConnection("zai") },
-    ) {
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_api_key_label),
-            value = state.zaiApiKey,
-            onValueChange = { viewModel.saveZaiApiKey(it) },
-            keyboardType = KeyboardType.Password,
-            secret = true
-        )
-        SettingHint(stringResource(R.string.settings_zai_hint))
-    }
-
-    ConnectionCard(
-        title = stringResource(R.string.settings_conn_custom_title),
-        configured = state.customConfigured,
-        testResult = state.connTestResults["custom"],
-        testRunning = state.connTestRunning == "custom",
-        onTest = { viewModel.testConnection("custom") },
-    ) {
-        var presetHint by remember { mutableStateOf<Int?>(null) }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState())
-        ) {
-            CUSTOM_PRESETS.forEach { preset ->
-                UnitChip(
-                    label = preset.name,
-                    selected = state.customName == preset.name,
-                    onClick = {
-                        viewModel.applyCustomPreset(preset.name, preset.baseUrl, preset.model)
-                        presetHint = preset.hintRes
-                    }
-                )
-            }
-        }
-        SettingHint(stringResource(presetHint ?: R.string.settings_custom_hint))
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_name_label),
-            value = state.customName,
-            onValueChange = { viewModel.saveCustomName(it) },
-            keyboardType = KeyboardType.Text
-        )
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_base_url_label),
-            value = state.customBaseUrl,
-            onValueChange = { viewModel.saveCustomBaseUrl(it) },
-            keyboardType = KeyboardType.Uri
-        )
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_api_key_label),
-            value = state.customApiKey,
-            onValueChange = { viewModel.saveCustomApiKey(it) },
-            keyboardType = KeyboardType.Password,
-            secret = true
-        )
-        SettingsTextField(
-            label = stringResource(R.string.settings_conn_model_label),
-            value = state.customModel,
-            onValueChange = { viewModel.saveCustomModel(it) },
-            keyboardType = KeyboardType.Text
-        )
-        SettingActionRow(
-            title = stringResource(R.string.settings_custom_list_models),
-            buttonLabel = stringResource(R.string.settings_custom_list_models),
-            onClick = { viewModel.loadCustomModels() },
-            enabled = state.customBaseUrl.isNotBlank() && state.customApiKey.isNotBlank(),
-        )
-        state.customModelsError?.let {
-            Text(it, color = SocRed, fontSize = 12.sp, lineHeight = 16.sp)
-        }
-        SettingsTextField(
-            label = stringResource(R.string.settings_custom_extra_json_label),
-            value = state.customExtraJson,
-            onValueChange = { viewModel.saveCustomExtraJson(it) },
-            keyboardType = KeyboardType.Text,
-            singleLine = false
-        )
-        SettingHint(stringResource(R.string.settings_custom_extra_json_hint))
-        if (state.customExtraJson.isNotBlank() &&
-            LlmAgentBackend.parseExtraJson(state.customExtraJson) == null
-        ) {
-            Text(
-                stringResource(R.string.settings_custom_extra_json_invalid),
-                color = SocRed, fontSize = 12.sp, lineHeight = 16.sp
-            )
-        }
-    }
-
-    // Custom model picker dialog
-    if (state.showCustomModelPicker) {
-        CustomModelPickerDialog(
-            models = state.customModelList,
-            loading = state.customModelsLoading,
-            selectedId = state.customModel,
-            onSelect = { id ->
-                viewModel.saveCustomModel(id)
-                viewModel.hideCustomModelPickerDialog()
-            },
-            onDismiss = { viewModel.hideCustomModelPickerDialog() }
-        )
-    }
-
-    ModelSelectionCard(state, viewModel)
-    SearchStatusCard(state)
-
-    SectionHeader(text = stringResource(R.string.settings_exa_section_header))
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CardSurfaceElevated),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SettingsTextField(
-                label = stringResource(R.string.agent_exa_api_key_label),
-                value = state.exaApiKey,
-                onValueChange = { viewModel.saveExaApiKey(it) },
-                keyboardType = KeyboardType.Password,
-                secret = true
-            )
-            SettingHint(stringResource(R.string.settings_exa_search_hint))
-        }
-    }
-
-    // Model picker dialog
-    if (state.showModelPicker) {
-        ModelPickerDialog(
-            models = state.availableModels,
-            loading = state.modelsLoading,
-            selectedId = state.openRouterModel,
-            onSelect = { viewModel.selectModel(it) },
-            onDismiss = { viewModel.hideModelPicker() }
-        )
     }
 }

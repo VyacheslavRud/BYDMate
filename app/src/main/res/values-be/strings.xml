@@ -234,6 +234,9 @@
     <string name="settings_webhook_invalid_url">Няправільны URL</string>
     <string name="settings_openrouter_model_selected">Мадэль: %1$s</string>
     <string name="settings_openrouter_model_pick">Выбраць мадэль</string>
+    <string name="settings_openrouter_model_title">Мадэль OpenRouter</string>
+    <string name="settings_model_caption_fast">хуткі, па змаўчанні</string>
+    <string name="settings_model_caption_smart">разумнейшы</string>
     <string name="settings_exa_section_header">Exa</string>
     <string name="settings_exa_search_hint">Для пошуку ў інтэрнэце галасавым агентам. Без ключа пошук ідзе праз OpenRouter</string>
 
@@ -247,11 +250,19 @@
     <string name="settings_widget_show_soc_label">Паказваць віджэт SOC</string>
     <string name="settings_widget_hints">• Доўгі тап па віджэце - схаваць да наступнага адкрыцця BYDMate.\n• Перацягнуць у сметніцу ўнізе - выключыць зусім.\n• Звычайны тап - адкрыць BYDMate.</string>
     <string name="settings_widget_hide_youtube_label">Хаваць пры YouTube</string>
-    <string name="settings_widget_hide_youtube_description">Панэль кнопак хаваецца, пакуль YouTube на экране</string>
+    <string name="settings_widget_hide_youtube_description">Віджэт хаваецца, пакуль YouTube на экране</string>
     <string name="settings_widget_home_only_label">Паказваць толькі на галоўным экране</string>
-    <string name="settings_widget_home_only_description">У іншых праграмах панэль кнопак хаваецца сама</string>
+    <string name="settings_widget_home_only_description">У іншых праграмах віджэт хаваецца сам</string>
     <string name="settings_widget_hide_apps_label">Хаваць у праграмах</string>
-    <string name="settings_widget_hide_apps_description">Панэль кнопак хаваецца, пакуль выбраная праграма на экране</string>
+    <string name="settings_widget_hide_apps_description">Віджэт хаваецца, пакуль выбраная праграма на экране</string>
+    <string name="settings_widget_visibility_mode_label">Дзе паказваць віджэт</string>
+    <string name="settings_widget_visibility_all">Усюды</string>
+    <string name="settings_widget_visibility_blacklist">Хаваць у выбраных</string>
+    <string name="settings_widget_visibility_whitelist">Толькі ў выбраных</string>
+    <string name="settings_widget_show_apps_label">Паказваць у праграмах</string>
+    <string name="settings_widget_show_apps_description">Віджэт бачны, пакуль выбраная праграма на экране</string>
+    <string name="settings_widget_whitelist_home_label">Таксама паказваць на галоўным экране</string>
+    <string name="settings_widget_whitelist_home_description">Паказваць віджэт і на працоўным стале мультымедыя</string>
     <string name="settings_widget_hide_apps_none">Не выбрана</string>
     <string name="settings_widget_hide_apps_count">Выбрана: %1$d</string>
     <string name="settings_widget_reset_position_button">Скінуць пазіцыю</string>
@@ -278,7 +289,6 @@
     <string name="settings_widget_buttons_label">Кнопкі на віджэце</string>
     <string name="settings_widget_buttons_description">Адзін тап па віджэце высоўвае 4 кнопкі, двайны тап адкрывае BYDMate. Кнопка запускае правіла з трыгерам «Націсканне кнопкі».</string>
 
-
     <!-- Settings: Application section -->
     <string name="settings_app_units_header">Адзінкі і валюта</string>
     <string name="settings_app_distance_label">Адлегласць</string>
@@ -297,9 +307,8 @@
     <string name="settings_autostart_not_recorded">Аўтазапуск: не зафіксаваны</string>
     <string name="settings_autostart_open_button">Наладка аўтазапуску</string>
     <string name="settings_update_check_toggle_label">Правяраць абнаўленні</string>
-    <string name="settings_update_check_toggle_description">Праз 30 секунд пасля запуску правяраць GitHub і прапаноўваць абнавіцца</string>
+    <string name="settings_update_check_toggle_description">Пры запуску правяраць GitHub і прапаноўваць абнавіцца</string>
     <string name="settings_update_check_button">Праверыць абнаўленні зараз</string>
-
 
     <!-- Settings: Update dialog -->
     <string name="settings_update_dialog_title">Абнаўленні</string>
@@ -352,6 +361,7 @@
     <string name="trip_detail_efficiency_value">%1$.1f кВт·гадз/100</string>
     <string name="trip_detail_cost_label">Кошт</string>
     <string name="trip_detail_date_pattern">EEEE, d MMMM</string>
+    <string name="trip_row_date_pattern">dd.MM</string>
     <string name="trip_detail_close">Закрыць</string>
     <string name="trip_detail_odometer_start_label">Адометр на старце</string>
     <string name="trip_detail_odometer_end_label">Адометр на фінішы</string>
@@ -508,7 +518,7 @@
     <string name="automation_trigger_steering_key_single">адно націсканне</string>
     <string name="automation_trigger_steering_key_double">падвойнае націсканне</string>
     <string name="automation_steering_key_occupied_projection">Гэтая клавіша ўключае навігацыю на прыборнай панэлі. Вызваліце яе ў Наладах, раздзел Дысплей, або выберыце іншую.</string>
-    <string name="automation_steering_key_occupied_voice">Гэтая клавіша выклікае галасавога памочніка BYDMate. Змяніце клавішу ў Наладах, раздзел Голас-агент, або выберыце іншую.</string>
+    <string name="automation_steering_key_occupied_voice">Гэтая клавіша выклікае галасавога памочніка BYDMate. Змяніце клавішу ў Наладах, раздзел Памочнік, або выберыце іншую.</string>
     <string name="automation_steering_key_occupied_knob">Націсканне кола занята функцыяй play/pause. Выключыце яе ў Наладах, раздзел Дысплей, або выберыце іншую клавішу.</string>
     <string name="automation_steering_key_occupied_split">Гэтая клавіша пераключае падзел экрана. Вызваліце яе ў Наладах, раздзел Падзел экрана, або выберыце іншую.</string>
     <string name="automation_trigger_type_voice">Голас</string>
@@ -680,7 +690,6 @@
     <string name="welcome_autostart_open_settings_error">Не ўдалося адкрыць налады аўтазапуску DiLink. Адкрыты налады праграмы.</string>
     <string name="welcome_loading_default">Загрузка...</string>
     <string name="welcome_back_button">Назад</string>
-    <string name="welcome_done_button">Запусціць BYDMate</string>
     <string name="welcome_saving_settings_status">Захаванне налад...</string>
     <string name="welcome_updating_data_status">Абнаўленне даных...</string>
     <string name="welcome_importing_trips_status">Імпарт паездак...</string>
@@ -742,6 +751,9 @@
     <string name="dashboard_trip_avg_value">%1$s кВт·гадз/100км</string>
     <string name="dashboard_trip_cost_label">Кошт</string>
     <string name="dashboard_trip_reset_hint">Доўгае націсканне на кнопцы TRIP скідае лічыльнік уручную</string>
+    <string name="dashboard_trip_reset_button">Скінуць</string>
+    <string name="dashboard_trip_reset_confirm_title">Скінуць %1$s?</string>
+    <string name="dashboard_trip_reset_confirm_body">Прабег, расход і кошт лічыльніка %1$s пачнуць адлік наноў.</string>
     <string name="dashboard_trip_auto_reset_label">Скідаць пасля зарадкі</string>
     <string name="dashboard_trip_auto_reset_off">Не</string>
     <string name="dashboard_trip_auto_reset_any">Любая</string>
@@ -789,7 +801,7 @@
     <string name="nav_tab_dashboard">Галоўная</string>
     <string name="nav_tab_trips">Паездкі</string>
     <string name="nav_tab_charges">Зарадкі</string>
-    <string name="nav_tab_automation">Аўтаматызацыя</string>
+    <string name="nav_tab_automation">Сцэнарыі</string>
     <string name="nav_tab_settings">Налады</string>
 
     <!-- Post-install autostart hint dialog -->
@@ -825,7 +837,6 @@
     <string name="battery_health_avg_since_charge_label">з апошняй зарадкі</string>
     <string name="battery_health_avg_all_time_label">за ўвесь час</string>
     <string name="battery_health_avg_soc_hint" formatted="false">Сярэднеўзважаны ўзровень зараду: чым даўжэй батарэя стаіць зараджанай, тым вышэйшае значэнне. Для LFP-батарэі BYD карысна трымаць яго ніжэй: захоўванне на высокім зарадзе паскарае старэнне. Арыенцір: да 65% выдатна, 65-85% нармальна, вышэй 85% лепш зараджаць пазней ці радзей. Зарад да 100% раз у 1-2 тыдні ўсё роўна патрэбны для балансіроўкі ячэек. Лічыцца па гісторыі паездак і зарадак BYDMate.</string>
-
 
     <!-- Settings: unit chips and language labels -->
     <string name="settings_tariff_trip_custom_chip">Свой</string>
@@ -912,6 +923,9 @@
     <string name="local_insight_consumption_stable_title">Расход стабільны</string>
     <string name="local_insight_consumption_stable_summary">Сярэдні %1$.1f кВт·гадз/100 за тыдзень</string>
     <string name="local_insight_consumption_stable_summary_month">Сярэдні %1$.1f кВт·гадз/100 за месяц</string>
+    <string name="local_insight_no_consumption_title">Расход не палічаны</string>
+    <string name="local_insight_no_consumption_summary">За тыдзень няма паездак з расходам батарэі</string>
+    <string name="local_insight_no_consumption_summary_month">За месяц няма паездак з расходам батарэі</string>
     <string name="local_insight_short_trips">%1$d з %2$d паездак карацей за 5 км (%3$d%%) — аб\'ядноўвайце кароткія заезды</string>
     <string name="local_insight_idle">На стаянцы з маторам: %1$.1f кВт·гадз за %2$s — %3$d%% тыднёвага расходу</string>
     <string name="local_insight_idle_month">На стаянцы з маторам: %1$.1f кВт·гадз за %2$s, %3$d%% месячнага расходу</string>
@@ -1241,6 +1255,10 @@
     <string name="spoiler_anti_pinch">Спойлер спыніўся: спрацавала абарона ад заціскання</string>
     <string name="spoiler_blocked">Машына зараз не дазваляе рухаць спойлер</string>
     <string name="spoiler_standing">Спойлер падняты, а машына стаіць. Пераканайцеся, што побач нікога няма, і зрабіце гэта з экрана машыны</string>
+    <string name="auto_act_wiper_service_up">Шклоачышчальнікі: сэрвіснае становішча</string>
+    <string name="auto_act_wiper_service_park">Шклоачышчальнікі: вярнуць на месца</string>
+    <string name="wiper_service_not_equipped">На гэтай машыне няма сэрвіснага становішча шклоачышчальнікаў</string>
+    <string name="wiper_service_only_park">Шклоачышчальнікі падымаюцца толькі на P, калі машына стаіць</string>
     <string name="rear_seat_heat_not_equipped">На гэтай машыне няма падагрэву задніх сядзенняў</string>
     <string name="auto_act_battery_preheat_on">Падагрэў батарэі: уключыць</string>
     <string name="auto_act_battery_preheat_off">Падагрэў батарэі: выключыць</string>
@@ -1356,6 +1374,9 @@
     <string name="gate_forbidden_command">Забароненая каманда</string>
     <string name="gate_frunk_speed_unknown">Хуткасць невядомая, пярэдні багажнік не адкрыць</string>
     <string name="gate_frunk_moving">Пярэдні багажнік адкрываецца толькі на стаянцы (хуткасць %1$d км/г)</string>
+    <string name="gate_trunk_speed_unknown">Хуткасць невядомая, багажнік не адкрыць</string>
+    <string name="gate_trunk_moving">Багажнік адкрываецца толькі на стаянцы (хуткасць %1$d км/г)</string>
+    <string name="gate_trunk_not_parked">Багажнік адкрываецца толькі ў становішчы P (паркінг)</string>
     <string name="auto_cat_drive_mode">Рэжым руху</string>
     <string name="auto_act_drive_mode_eco">Рэжым ECO</string>
     <string name="auto_act_drive_mode_normal">Рэжым Норма</string>
@@ -1374,47 +1395,31 @@
     <string name="drive_mode_failed">Не ўдалося змяніць рэжым руху</string>
 
     <!-- Voice control (Phase 0) -->
-    <string name="settings_section_voice_agent">Голас-агент</string>
-    <string name="settings_voice_button_mic_header">Кнопка і мікрафон</string>
-    <string name="settings_voice_enable_label">Галасавыя каманды</string>
-    <string name="settings_voice_enable_description">Каманды кнопкай руля без інтэрнэту</string>
+    <string name="settings_section_voice_agent">Памочнік</string>
     <string name="settings_voice_close_after_command_label">Закрываць агента пасля выкананай каманды</string>
     <string name="settings_voice_close_after_command_description">Пасля выкананай каманды або адказу агент закрыецца сам. Калі агент задаў пытанне, ён дачакаецца адказу.</string>
     <string name="settings_voice_model_downloading">Загрузка… %1$d%%</string>
     <string name="settings_voice_model_unpacking">Распакоўка… %1$d%%</string>
     <string name="voice_listening">Слухаю</string>
     <string name="voice_thinking">Думаю</string>
-    <string name="voice_error_model_missing">Галасавая мадэль не загружана. Спампуйце яе ў Наладах, раздзел Голас-агент.</string>
+    <string name="voice_error_model_missing">Галасавая мадэль не загружана. Спампуйце яе ў Наладах, раздзел Памочнік.</string>
+    <string name="voice_error_cloud_stt_missing">Для распазнавання маўлення на гэтай мове патрэбны ключ OpenRouter і дэтэктар маўлення. Адкрыйце старонку «Мова» ў Наладах, раздзел Памочнік.</string>
     <string name="voice_block_park_required">Патрэбны паркінг</string>
 
     <!-- GigaAM v3: free-form Russian speech recognition (offline) -->
     <string name="settings_asr_gigaam_title">Распазнаванне маўлення</string>
     <string name="settings_asr_gigaam_ready">Мадэль гатова</string>
     <string name="settings_asr_gigaam_download">Спампаваць (%1$s)</string>
+    <string name="settings_asr_size_mb">%1$d МБ</string>
     <string name="settings_asr_gigaam_delete">Выдаліць мадэль</string>
     <string name="settings_asr_gigaam_download_failed">Не ўдалося спампаваць мадэль</string>
     <string name="settings_asr_gigaam_no_space">Недастаткова месца: патрэбна %1$d МБ, вольна %2$d МБ</string>
 
-    <string name="settings_voice_button_label">Прызначыць кнопку</string>
-    <string name="settings_voice_button_current">Бягучая: %1$s</string>
     <string name="settings_voice_a11y_hint">Запуск кнопкай руля патрабуе службы спецыяльных магчымасцей (уключаецца аўтаматычна ў раздзеле Дысплей).</string>
-
-    <!-- call_contact tool: contacts permission row -->
-    <string name="settings_voice_contacts_label">Доступ да кантактаў</string>
-    <string name="settings_voice_contacts_description">Патрэбны для званка кантакту па імені голасам</string>
-    <string name="settings_voice_contacts_grant">Дазволіць</string>
 
     <!-- Voice journal: debug screen with the last voice sessions -->
     <string name="settings_voice_journal_entry_title">Журнал голасу</string>
     <string name="settings_voice_journal_entry_description">Апошнія 50 галасавых сесій</string>
-    <string name="settings_voice_user_phrases_title">Свае фразы для каманд</string>
-    <string name="settings_voice_user_phrases_description">Свае словы для ўбудаваных афлайн-каманд</string>
-    <string name="settings_voice_user_phrases_button">Адкрыць</string>
-    <string name="voice_user_phrases_hint">Свая фраза спрацоўвае, толькі калі сказана цалкам, і тады важнейшая за ўбудаваную каманду.</string>
-    <string name="voice_user_phrases_add">Дадаць</string>
-    <string name="voice_user_phrases_field">Фраза</string>
-    <string name="voice_user_phrases_too_long">Не даўжэй за %1$d сімвалаў</string>
-    <string name="voice_user_phrases_too_many">Не больш за %1$d фраз на каманду</string>
     <string name="voice_journal_route_nlu">Каманда</string>
     <string name="voice_journal_route_automation">Аўтаматызацыя</string>
     <string name="voice_journal_route_agent">Агент</string>
@@ -1422,49 +1427,32 @@
     <string name="voice_journal_timing">Распазнана за %1$d мс, выканана за %2$d мс</string>
 
     <!-- TTS: offline synthesis of agent replies (Phase 2) -->
-    <string name="settings_tts_header">Адказы агента</string>
     <string name="settings_tts_toggle">Агучваць адказы агента</string>
     <string name="settings_tts_subtitle">Агент адказвае ўголас, працуе без інтэрнэту.</string>
-    <string name="settings_tts_model_delete">Выдаліць</string>
     <string name="settings_tts_download_failed">Не ўдалося спампаваць голас</string>
     <string name="settings_voice_volume_hint">Гучнасць адказаў рэгулюецца сістэмным каналам Voice: кнопкі гучнасці на рулі ці Налады гуку машыны</string>
-    <string name="settings_tts_voice_irina">Irina</string>
+    <string name="settings_tts_voice_irina">Ірына</string>
     <string name="settings_tts_voice_dmitri">Дзмітрый</string>
-    <string name="settings_tts_voice_ruslan">Ruslan</string>
+    <string name="settings_tts_voice_ruslan">Руслан</string>
     <string name="settings_tts_voice_alena">Алена</string>
     <string name="settings_tts_voice_mark">Марк</string>
     <string name="settings_tts_voice_sofia">Соф\'я</string>
-    <string name="settings_tts_voice_local_badge">Лакальна</string>
-    <string name="settings_tts_voice_ready">Спампаваны</string>
-    <string name="settings_tts_voice_download_label">Спампаваць · %1$d МБ</string>
-    <string name="settings_tts_voice_locked_hint">Спачатку спампуйце голас</string>
-    <string name="settings_tts_voice_desc_piper">Класічны сінтэз, эканомны</string>
-    <string name="settings_tts_voice_desc_vits">Больш натуральнае гучанне</string>
-    <string name="settings_tts_voice_desc_supertonic">Новы рухавік, самае натуральнае гучанне</string>
 
     <!-- TTS: online voices (Wave N) -->
-    <string name="settings_tts_voice_online_gemini_desc">Жывы рускі · пачатак адказу крыху пазней за лакальны</string>
-    <string name="settings_tts_voice_online_gemini_badge">ключ OpenRouter</string>
-    <string name="settings_tts_voice_online_minimax_desc">Жывы рускі · пачатак адказу крыху пазней за лакальны</string>
-    <string name="settings_tts_voice_online_minimax_badge">патрэбны ключ MiniMax</string>
-    <string name="settings_tts_online_fallback_hint">Анлайн-галасы: патрэбна сетка; калі сэрвіс не адказаў, адказ прагучыць лакальным голасам</string>
     <string name="tts_online_failed_policy">Анлайн-голас недаступны: запыт адхілены наладамі прыватнасці ў акаўнце OpenRouter (openrouter.ai/settings/privacy).</string>
     <string name="tts_online_failed_other">Анлайн-голас не адказаў.</string>
     <string name="tts_online_failed_spoken_local">Адказваю лакальным голасам.</string>
     <string name="tts_online_failed_silent">Лакальны голас недаступны, адказ толькі на экране.</string>
 
     <!-- TTS: keys for online voices (Wave N) -->
-    <string name="settings_tts_keys_header">Ключы для анлайн-галасоў</string>
-    <string name="settings_tts_keys_openrouter_hint">Ключ і мадэль бяруцца з раздзела «Інтэграцыі» → «AI падключэнні».</string>
+    <string name="settings_tts_keys_openrouter_hint">Для анлайн-галасоў Gemini і Seed патрэбны ключ OpenRouter. Задайце яго на старонцы «Падключэнне».</string>
     <string name="settings_minimax_provider_label">Правайдар</string>
     <string name="settings_minimax_provider_official">Афіцыйны</string>
     <string name="settings_minimax_provider_fal">fal.ai</string>
     <string name="settings_minimax_provider_replicate">Replicate</string>
     <string name="settings_minimax_price_hint">$0.06 за 1000 знакаў · афіцыйны - самы хуткі старт</string>
-    <string name="settings_minimax_key_saved_placeholder">Ключ захаваны</string>
 
     <!-- Voice tuning: speed/liveliness sliders + preview (local voices only) -->
-    <string name="settings_tts_tuning_header">Налады лакальнага голасу</string>
     <string name="settings_tts_rate_label">Хуткасць маўлення</string>
     <string name="settings_tts_rate_hint">Улева - павольней і разборлівей, управа - хутчэй</string>
     <string name="settings_tts_liveliness_label">Жывасць інтанацыі</string>
@@ -1472,17 +1460,16 @@
     <string name="settings_tts_preview_button">Праслухаць прыклад</string>
 
     <!-- Agent identity: name + persona + gender -->
-    <string name="settings_agent_section_header">Агент</string>
     <string name="settings_agent_name_label">Імя агента</string>
     <string name="settings_agent_name_hint">Напрыклад: Лео. Лепш 2-3 склады, выразнае слова</string>
     <string name="settings_agent_persona_label">Характар</string>
     <string name="settings_persona_snarky">Едкі напарнік</string>
     <string name="settings_persona_navigator">Штурман</string>
     <string name="settings_persona_engineer">Бартінжынер</string>
-    <string name="settings_agent_gender_label">Пол агента</string>
+    <string name="settings_persona_bad_santa">Дрэнны Санта 18+</string>
+    <string name="settings_persona_kind_reindeer">Добры Алень</string>
     <string name="settings_agent_gender_male">Мужчынскі</string>
     <string name="settings_agent_gender_female">Жаночы</string>
-    <string name="settings_agent_gender_hint">Дзейнічае на ўсе галасы: у кожнай крыніцы ёсць мужчынскі і жаночы варыянт</string>
     <string name="settings_route_navigator_label">Навігатар для маршрутаў</string>
     <string name="settings_route_navigator_yandex">Яндэкс Навігатар</string>
     <string name="settings_route_navigator_dgis">2ГІС</string>
@@ -1494,16 +1481,27 @@
     <string name="settings_agent_memory_empty">Пакуль нічога не запомнена</string>
     <string name="settings_agent_memory_forget_all">Забыць усё</string>
     <string name="settings_agent_memory_forget_one">Забыць</string>
+    <string name="settings_agent_memory_add">Дадаць</string>
+    <string name="settings_agent_memory_edit">Змяніць</string>
+    <string name="settings_agent_memory_save">Захаваць</string>
+    <string name="settings_agent_memory_add_title">Дадаць у памяць</string>
+    <string name="settings_agent_memory_edit_title">Змяніць запіс</string>
+    <string name="settings_agent_memory_field_label">Факт або звычка</string>
+    <string name="settings_agent_memory_slot_free">Факт</string>
+    <string name="settings_agent_memory_slot_name">Імя</string>
+    <string name="settings_agent_memory_slot_climate">Клімат</string>
+    <string name="settings_agent_memory_slot_seat">Сядзенні</string>
+    <string name="settings_agent_memory_slot_charge">Зарадка</string>
+    <string name="settings_agent_memory_slot_nav">Навігацыя</string>
 
     <!-- Voice agent (Phase 1) -->
-    <string name="agent_enable_title">Галасавы AI-агент</string>
-    <string name="agent_enable_desc">Адказвае сваімі словамі на складаныя пытанні і каманды. Патрэбны ключ: задайце яго ў раздзеле «Інтэграцыі».</string>
-    <string name="agent_model_shared_caption">Ключ OpenRouter і мадэль для агента наладжваюцца ў раздзеле Інтэграцыі</string>
+    <string name="agent_enable_desc">З інтэрнэтам адказвае на любыя пытанні сваімі словамі. Без яго працуюць толькі каманды машыне.</string>
+    <string name="agent_model_shared_caption">Ключ і мадэль наладжваюцца на старонцы «Падключэнне» раздзела «Памочнік».</string>
     <string name="agent_chat_open">Чат з агентам (адладка)</string>
     <string name="agent_test_model_button">Тэст мадэлі</string>
     <string name="agent_test_model_running">Праверка мадэлі...</string>
     <string name="agent_test_model_result">%1$s: адказ за %2$.1f с - \"%3$s\"</string>
-    <string name="agent_test_model_disabled">Спачатку ўключыце агента і задайце ключ у раздзеле «Інтэграцыі».</string>
+    <string name="agent_test_model_disabled">Спачатку ўключыце разумнага памочніка і задайце ключ на старонцы «Падключэнне».</string>
     <string name="agent_exa_api_key_label">Exa API Key (вэб-пошук)</string>
 
     <!-- Voice agent (Wave J): multi-provider LLM connections -->
@@ -1511,16 +1509,13 @@
     <string name="settings_conn_check_ok">Мадэль адказала за %1$.1f с</string>
 
     <!-- Wave J: AI connections -->
-    <string name="settings_ai_connections_header">AI падключэнні</string>
     <string name="settings_conn_custom_title">Сваё падключэнне</string>
-    <string name="settings_conn_configured">Наладжана</string>
     <string name="settings_conn_api_key_label">API ключ</string>
     <string name="settings_conn_name_label">Назва</string>
     <string name="settings_conn_base_url_label">Base URL</string>
     <string name="settings_conn_model_label">Мадэль (id)</string>
     <string name="settings_conn_check">Праверыць</string>
     <string name="settings_conn_checking">Правяраю…</string>
-    <string name="settings_zai_hint">Бясплатны варыянт, адказвае павольней. Падыходзіць як запасны.</string>
     <string name="settings_custom_hint">Любы OpenAI-сумяшчальны API. Прэсет падстаўляе адрас і мадэль, ключ свой.</string>
     <string name="settings_custom_extra_json_label">Дадатковыя параметры запыту (JSON)</string>
     <string name="settings_custom_extra_json_hint">Дадаюцца ў кожны запыт да гэтага сервера, напрыклад {\"thinking\": false} каб выключыць разважанні</string>
@@ -1535,7 +1530,6 @@
     <string name="settings_preset_hint_nanogpt">Падпіска 8$ у месяц, аплата крыптой.</string>
     <string name="settings_preset_hint_deepseek" formatted="false">Аплата па факце, зніжка 50% ноччу па Маскве.</string>
     <string name="settings_preset_hint_mistral">Бясплатна з верыфікацыяй тэлефона.</string>
-    <string name="settings_models_header">Выбар мадэляў</string>
     <string name="settings_model_primary">Асноўная мадэль</string>
     <string name="settings_model_fallback">Рэзервовая мадэль</string>
     <string name="settings_model_none">Няма</string>
@@ -1568,9 +1562,9 @@
 
     <!-- Donation dialog + support card -->
     <string name="donate_auto_title">Дзякуй, што вы з BYDMate</string>
-    <string name="donate_auto_body">Праект некамерцыйны і цалкам бясплатны, развіваецца на чыстым энтузіязме. Калі BYDMate аказаўся вам карысным і вы хочаце сказаць дзякуй, падтрымайце распрацоўку: пераводам USDT у сетках EVM або картай праз ЮMoney.</string>
+    <string name="donate_auto_body">Праект некамерцыйны і цалкам бясплатны, развіваецца на чыстым энтузіязме. Калі BYDMate аказаўся вам карысным і вы хочаце сказаць дзякуй, падтрымайце распрацоўку: карткай, Apple Pay, PayPal або СБП праз Lava.top, пераводам USDT у сетках EVM або праз ЮMoney.</string>
     <string name="donate_settings_title">Падтрымаць праект</string>
-    <string name="donate_settings_body">BYDMate некамерцыйны і бясплатны. Калі хочаце падтрымаць распрацоўку, перавядзіце USDT на адрас ніжэй або аплаціце картай праз ЮMoney.</string>
+    <string name="donate_settings_body">BYDMate некамерцыйны і бясплатны. Калі хочаце падтрымаць распрацоўку, аплаціце карткай, Apple Pay, PayPal або СБП праз Lava.top, перавядзіце USDT у сетках EVM або скарыстайцеся ЮMoney ніжэй.</string>
     <string name="donate_qr_hint">Навядзіце камеру тэлефона на код</string>
     <string name="donate_address_label">Адрас USDT · сеткі EVM</string>
     <string name="donate_copy_button">Скапіраваць адрас</string>
@@ -1838,12 +1832,11 @@
     <string name="post_restore_intro">Налады адноўлены. Каб усё працавала, засталося:</string>
     <string name="post_restore_overlay">Віджэт і вокны паверх іншых праграм</string>
     <string name="post_restore_mic">Мікрафон для галасавога кіравання</string>
-    <string name="post_restore_contacts">Кантакты для званкоў праз агента</string>
     <string name="post_restore_asr">Мадэль распазнавання маўлення</string>
     <string name="post_restore_tts">Голас агучвання: %1$s</string>
     <string name="post_restore_reboot">Перазагрузіце магнітолу, каб адключэнне штатнага асістэнта ўступіла ў сілу</string>
     <string name="post_restore_allow">Дазволіць</string>
-    <string name="post_restore_download_asr">Спампаваць 226 МБ</string>
+    <string name="post_restore_download_asr">Спампаваць %1$d МБ</string>
     <string name="post_restore_download">Спампаваць</string>
     <string name="post_restore_close">Закрыць</string>
     <string name="notif_channel_tracking_name">BYDMate: улік паездак</string>
@@ -1953,6 +1946,7 @@
     <string name="dispatch_youtube_mode_unknown">Невядомы рэжым YouTube: %1$s</string>
     <string name="dispatch_no_handler_app">Няма праграмы для апрацоўкі: %1$s</string>
     <string name="dispatch_no_permission">Няма дазволу: %1$s</string>
+    <string name="dispatch_navigate_start_failed">Не ўдалося адкрыць Навігатар, паспрабуйце яшчэ раз</string>
     <string name="window_pane_driver">акно кіроўцы</string>
     <string name="window_pane_passenger">акно пасажыра</string>
     <string name="window_pane_rear_left">задняе левае акно</string>
@@ -1991,6 +1985,7 @@
     <string name="tg_report_field_openings">Што адчынена</string>
     <string name="tg_report_field_tires">Ціск у шынах</string>
     <string name="tg_report_field_battery_counter">Лічыльнік энергіі батарэі</string>
+    <string name="tg_report_field_sentry">Рэжым аховы</string>
     <string name="tg_report_header_off">BYDMate: машына выключана %1$s у %2$s</string>
     <string name="tg_report_map_link">Адкрыць на карце</string>
     <string name="tg_report_soc">зарад %1$s</string>
@@ -2005,6 +2000,7 @@
     <string name="tg_report_trip_km_whole">%1$d км</string>
     <string name="tg_report_odometer">Прабег %1$,d км</string>
     <string name="tg_report_trip_consumption">Расход %1$.1f кВт·г/100 км</string>
+    <string name="tg_report_trip_avg_temp">Сярэдняя тэмпература %1$+d°</string>
     <string name="tg_report_trip_time">Час з %1$s да %2$s</string>
     <string name="tg_report_trip_energy">Энергія %1$.1f кВт·г</string>
     <string name="tg_report_trip_cost">Кошт %1$.2f %2$s</string>
@@ -2024,6 +2020,8 @@
     <string name="tg_report_open_hood">капот</string>
     <string name="tg_report_tires">Шыны: %1$s бар</string>
     <string name="tg_report_battery_counter">Лічыльнік энергіі батарэі %1$.1f кВт·г</string>
+    <string name="tg_report_sentry_on">Рэжым аховы: уключаны</string>
+    <string name="tg_report_sentry_off">Рэжым аховы: выключаны</string>
     <string name="tg_report_tire_fl">ПЛ %1$s</string>
     <string name="tg_report_tire_fr">ПП %1$s</string>
     <string name="tg_report_tire_rl">ЗЛ %1$s</string>
@@ -2050,6 +2048,7 @@
     <string name="tg_report_field_openings_desc">Дзверы, вокны, люк, багажнік, капот</string>
     <string name="tg_report_field_tires_desc">Усе чатыры колы</string>
     <string name="tg_report_field_battery_counter_desc">Колькі кВт·г прайшло праз батарэю за ўвесь час</string>
+    <string name="tg_report_field_sentry_desc">Ці ўключаны ахоўны рэжым</string>
     <string name="settings_tg_report_off_title">Справаздача пры выключэнні машыны</string>
     <string name="settings_tg_report_off_hint">Справаздача ідзе ў першыя секунды пасля выключэння праз мабільны інтэрнэт машыны. Калі сувязі няма, яна прыйдзе пры наступным уключэнні.</string>
     <string name="settings_tg_report_off_no_bot">Спачатку падключыце Telegram-бот вышэй.</string>
@@ -2166,6 +2165,10 @@
     <string name="auto_ui_err_one_shot_invalid">Выберыце дату і час аднаразовай умовы</string>
     <string name="auto_ui_err_one_shot_or">Аднаразовая ўмова працуе толькі з «Усе ўмовы»</string>
     <string name="auto_ui_err_one_shot_event">Аднаразовая ўмова спалучаецца толькі з параметрамі машыны</string>
+    <string name="auto_ui_err_power_off_or">«Машына выключаецца» працуе толькі з «Усе ўмовы»</string>
+    <string name="auto_ui_err_power_off_event">«Машына выключаецца» спалучаецца толькі з параметрамі машыны</string>
+    <string name="auto_ui_err_power_off_action">Пры выключэнні машыны можна толькі падняць шклоачышчальнікі: іншыя дзеянні без праграмы не выконваюцца</string>
+    <string name="automation_trigger_type_power_off">Машына выключаецца</string>
     <string name="auto_ui_err_one_shot_twice">У правіле можа быць толькі адна аднаразовая ўмова</string>
     <string name="auto_ui_event_warn">%1$s запускае правіла адразу. Іншыя ўмовы пры гэтым не правяраюцца.</string>
     <string name="auto_ui_event_warn_hint">Каб іх улічваць, зрабіце для іх асобнае правіла.</string>
@@ -2463,6 +2466,12 @@
     <string name="tyre_why_only_p">Прапісаць можна толькі на P.</string>
     <string name="tyre_not_l3_title">Запіс нумароў недаступны на гэтай машыне.</string>
     <string name="tyre_not_l3_text">Блок колаў адказаў не так, як на Leopard 3, таму пісаць у яго не рызыкуем. Нумары відаць, камплекты можна захоўваць.</string>
+    <string name="tyre_probe_button">Праверыць доступ</string>
+    <string name="tyre_probe_running">Пытаюся ў блока…</string>
+    <string name="tyre_probe_hint">Кнопка пытаецца ў блока, ці пусціць ён да запісу нумароў. Сама нічога не піша. Толькі на P.</string>
+    <string name="tyre_probe_accepted">Блок адкрыў доступ. Сам запіс не правяраўся, нічога не запісана.</string>
+    <string name="tyre_probe_rejected">Блок не пусціў да запісу. Нічога не запісана.</string>
+    <string name="tyre_probe_no_session">Блок не даў пачаць праверку. Нічога не запісана.</string>
 
     <!-- Overlay permission screen fallback (#454) -->
     <string name="overlay_permission_screen_unavailable">На гэтай прашыўцы няма экрана дазволу «Паверх іншых вокнаў»</string>
@@ -2477,4 +2486,518 @@
     <string name="auto_ui_phrase_bt_connected">Bluetooth: падключылася «%1$s»</string>
     <string name="auto_ui_phrase_bt_disconnected">Bluetooth: адключылася «%1$s»</string>
     <string name="auto_ui_miss_bt_device">Выберыце прыладу Bluetooth ва ўмове %1$d</string>
+
+    <!-- Phone QR key entry page and result messages -->
+    <string name="keypage_title">Ключ для памочніка</string>
+    <string name="keypage_key_label">Ключ</string>
+    <string name="keypage_url_label">Адрас сервера</string>
+    <string name="keypage_model_label">Мадэль</string>
+    <string name="keypage_submit">Адправіць у машыну</string>
+    <string name="keypage_error_empty">Увядзіце ключ.</string>
+    <string name="keypage_error_has_spaces">У ключы не павінна быць прабелаў.</string>
+    <string name="keypage_error_too_long">Ключ занадта доўгі.</string>
+    <string name="keypage_error_not_ascii">У ключы павінны быць толькі лацінскія літары, лічбы і знакі.</string>
+    <string name="keypage_error_url_not_https">Адрас сервера павінен пачынацца з https://.</string>
+    <string name="keypage_error_url_invalid">Адрас сервера запісаны з памылкай.</string>
+    <string name="keypage_error_model_empty">Укажыце мадэль.</string>
+    <string name="keypage_error_timeout">Машына не адказала. Паспрабуйце яшчэ раз.</string>
+    <string name="keypage_result_working">Ключ працуе і захаваны ў машыне.</string>
+    <string name="keypage_result_saved">Ключ захаваны ў машыне.</string>
+    <string name="keypage_result_saved_unchecked_reason">Ключ захаваны. Праверыць не ўдалося: %1$s. Праверце пазней кнопкай «Праверыць» у машыне.</string>
+    <string name="keypage_result_rejected_reason">Ключ не падышоў: %1$s. Праверце яго і паспрабуйце яшчэ раз.</string>
+    <string name="keypage_reason_key_invalid">ключ няправільны або адключаны</string>
+    <string name="keypage_reason_no_credit">на рахунку няма грошай</string>
+    <string name="keypage_reason_model_or_address">сервер не знайшоў мадэль або адрас</string>
+    <string name="keypage_reason_model_unavailable">мадэль недаступная, выберыце іншую</string>
+    <string name="keypage_reason_http">сервер адказаў памылкай %1$d</string>
+    <string name="keypage_reason_no_connection">няма сувязі з серверам</string>
+    <string name="keypage_reason_server_busy">сервер заняты</string>
+
+    <!-- Assistant setup wizard -->
+    <string name="setup_title">Налада памочніка</string>
+    <string name="setup_step_counter">Крок %1$d з %2$d</string>
+    <string name="setup_close_cd">Закрыць</string>
+    <string name="setup_back">Назад</string>
+    <string name="setup_skip">Прапусціць</string>
+    <string name="setup_next">Далей</string>
+    <string name="setup_done">Гатова</string>
+    <string name="setup_step_mode">Як працаваць</string>
+    <string name="setup_step_connection">Падключэнне</string>
+    <string name="setup_step_key">Ключ</string>
+    <string name="setup_step_voice">Голас</string>
+    <string name="setup_step_recognition">Распазнаванне</string>
+    <string name="setup_step_button">Кнопка</string>
+    <string name="setup_step_test">Праверка</string>
+    <string name="setup_mode_q">Як будзе працаваць памочнік?</string>
+    <string name="setup_mode_hint">Выбар можна змяніць у любы момант.</string>
+    <string name="setup_conn_q">Праз каго падключацца?</string>
+    <string name="setup_conn_hint">Ключ патрэбен адзін раз. Грошы спісваюцца толькі за вашы запыты.</string>
+    <string name="setup_key_q_openrouter">Ключ OpenRouter</string>
+    <string name="setup_key_q_google">Ключ Google</string>
+    <string name="setup_key_q_custom">Сваё падключэнне</string>
+    <string name="setup_key_hint">Адсканіруйце код тэлефонам або ўвядзіце ключ уручную.</string>
+    <string name="setup_voice_q">Якім голасам адказваць?</string>
+    <string name="setup_voice_hint">Націсніце на голас, каб выбраць. Кнопка справа ўключае прыклад.</string>
+    <string name="setup_asr_q">Распазнаванне маўлення</string>
+    <string name="setup_asr_hint">Каб памочнік разумеў вас без інтэрнэту.</string>
+    <string name="setup_btn_q">Кнопка на рулі</string>
+    <string name="setup_btn_hint">Гэтай кнопкай вы будзеце клікаць памочніка.</string>
+    <string name="setup_test_q">Праверым</string>
+    <string name="setup_test_hint">Націсніце кнопку на рулі і скажыце фразу.</string>
+    <string name="setup_mode_offline_title">Толькі каманды машыне</string>
+    <string name="setup_mode_offline_badge">без інтэрнэту</string>
+    <string name="setup_mode_offline_desc">Вокны, клімат, падагрэў, музыка. Бясплатна, працуе без інтэрнэту.</string>
+    <string name="setup_mode_smart_title">Разумны памочнік</string>
+    <string name="setup_mode_smart_badge">рэкамендуем</string>
+    <string name="setup_mode_smart_desc">Разумее любыя фразы, адказвае на пытанні, шукае зарадкі і будуе маршруты. Патрэбны ключ і інтэрнэт.</string>
+    <string name="setup_conn_openrouter_desc">Адзін ключ для разумнага памочніка і анлайн-галасоў Gemini і Seed. Рахунак папаўняеце самі.</string>
+    <string name="setup_conn_google_title">Google напрамую</string>
+    <string name="setup_conn_google_desc">Бясплатны дзённы ліміт ад Google.</string>
+    <string name="setup_conn_google_warn">Працуе не ва ўсіх краінах: дзе Google закрыў доступ, ключ не падключыцца.</string>
+    <string name="setup_conn_custom_title">Сваё падключэнне</string>
+    <string name="setup_conn_custom_desc">Для дасведчаных: адрас сервера, ключ і мадэль.</string>
+    <string name="setup_conn_no_key_prompt">Няма ключа? Націсніце, на экране з\'явіцца код: тэлефон адкрые старонку, дзе атрымаць ключ.</string>
+    <string name="setup_conn_no_key_qr_hint">Навядзіце камеру тэлефона: адкрыецца старонка, дзе атрымаць ключ</string>
+    <string name="setup_key_wifi_caption">Тэлефон і машына ў адной сетцы Wi-Fi</string>
+    <string name="setup_key_qr_troubleshoot_hint">Не адкрываецца? Выключыце VPN на тэлефоне. Калі тэлефон падключаны да кропкі доступу машыны, на хвіліну выключыце на ім мабільны інтэрнэт.</string>
+    <string name="setup_key_no_wifi">Падключыце машыну да Wi-Fi або ўключыце кропку доступу, каб перадаць ключ з тэлефона.</string>
+    <string name="setup_key_from_phone_heading">З тэлефона</string>
+    <string name="setup_key_from_phone_desc">Навядзіце камеру на код, устаўце ключ на адкрытай старонцы і націсніце «Адправіць у машыну».</string>
+    <string name="setup_key_in_car_heading">Або тут, у машыне</string>
+    <string name="setup_key_input_placeholder">Увесці ключ</string>
+    <string name="setup_key_url_placeholder">https://…</string>
+    <string name="setup_key_paste">Уставіць</string>
+    <string name="setup_key_check">Праверыць</string>
+    <string name="setup_key_save">Захаваць</string>
+    <string name="setup_key_waiting">Чакаю ключ з тэлефона…</string>
+    <string name="setup_key_checking">Правяраю ключ…</string>
+    <string name="setup_key_working">Ключ працуе</string>
+    <string name="setup_key_saved">Ключ захаваны</string>
+    <string name="setup_key_model_line">Мадэль: %1$s</string>
+    <string name="setup_key_session_expired">Час кода скончыўся. Абнавіце код, каб перадаць ключ з тэлефона.</string>
+    <string name="setup_key_session_blocked">Занадта шмат няверных спроб. Абнавіце код.</string>
+    <string name="setup_key_new_qr">Новы код</string>
+    <string name="setup_voice_offline_heading">Без інтэрнэту</string>
+    <string name="setup_voice_online_heading">З інтэрнэтам, жывей</string>
+    <string name="setup_voice_gender_word_male">мужчынскі</string>
+    <string name="setup_voice_gender_word_female">жаночы</string>
+    <string name="setup_voice_local_meta">%1$s · %2$d МБ</string>
+    <string name="setup_voice_gemini_meta">ключ OpenRouter</string>
+    <string name="setup_voice_minimax_meta">свой ключ MiniMax</string>
+    <string name="setup_voice_listen_cd">Праслухаць</string>
+    <string name="setup_voice_delete_cd">Выдаліць голас</string>
+    <string name="setup_voice_offline_fallback">Калі інтэрнэту няма, адказ прагучыць голасам без інтэрнэту.</string>
+    <string name="setup_voice_download_failed">Не ўдалося спампаваць</string>
+    <string name="tts_seed_voice_pavel">Павел</string>
+    <string name="tts_seed_voice_vlad">Влад</string>
+    <string name="tts_seed_voice_m11">М11</string>
+    <string name="tts_seed_voice_vadim">Вадзім</string>
+    <string name="tts_seed_voice_newstamer">Тамерлан, навіны</string>
+    <string name="tts_seed_voice_cstamer">Тамерлан, падтрымка</string>
+    <string name="tts_seed_voice_audiobooktamerl">Тамерлан, аўдыёкніга</string>
+    <string name="tts_seed_voice_ben">Бэн</string>
+    <string name="tts_seed_voice_audiobookmale602">Аўдыёкніга 602</string>
+    <string name="tts_seed_voice_audiobookolen">Олена, аўдыёкніга</string>
+    <string name="tts_seed_voice_irinae">Ірына</string>
+    <string name="tts_seed_voice_csirina">Ірына, падтрымка</string>
+    <string name="tts_seed_voice_liveolena">Олена, жывая</string>
+    <string name="tts_seed_voice_af07">AF07</string>
+    <string name="tts_seed_voice_emoserafima">Серафіма</string>
+    <string name="tts_seed_voice_cs902">CS902</string>
+    <string name="tts_seed_voice_natasha">Наташа</string>
+    <string name="setup_asr_desc">Мадэль распазнавання рускай і англійскай мовы, 153 МБ. Спампоўваецца адзін раз.</string>
+    <string name="setup_asr_desc_es">Мадэль распазнавання іспанскай мовы Canary 180M, 147 МБ. Спампоўваецца адзін раз.</string>
+    <string name="setup_asr_background_hint">Можна ісці далей: спампоўванне працягнецца само.</string>
+    <string name="setup_asr_done">Гатова</string>
+    <string name="setup_asr_retry">Паўтарыць</string>
+    <string name="setup_btn_prompt">Націсніце на рулі кнопку, якой будзеце клікаць памочніка.</string>
+    <string name="setup_btn_current_label">Цяпер</string>
+    <string name="setup_btn_remembered">Запомніў. Націсніце іншую, калі хочаце змяніць.</string>
+    <string name="setup_btn_mic_needed">Без доступу да мікрафона памочнік вас не пачуе</string>
+    <string name="setup_btn_mic_allow">Дазволіць</string>
+    <string name="setup_test_say_heading">Скажыце</string>
+    <string name="setup_test_sample_phrase">«Які зарад батарэі?»</string>
+    <string name="setup_test_heard_heading">Памочнік пачуў</string>
+    <string name="setup_test_ok">Працуе!</string>
+    <string name="setup_test_answer_quoted">«%1$s»</string>
+    <string name="setup_test_failed_generic">Не атрымалася. Націсніце кнопку і скажыце яшчэ раз.</string>
+    <string name="welcome_finish_done">Гатова</string>
+    <string name="welcome_setup_assistant">Наладзіць памочніка</string>
+
+    <!-- Assistant settings pages & custom currency -->
+    <string name="settings_assistant_status_on">Памочнік уключаны</string>
+    <string name="settings_assistant_status_off">Памочнік выключаны</string>
+    <string name="settings_assistant_setup_again">Наладзіць наноў</string>
+    <string name="settings_assistant_key_checked_today">Ключ правераны сёння а %1$s</string>
+    <string name="settings_assistant_key_checked_date">Ключ правераны %1$s</string>
+    <string name="settings_assistant_key_failed">Ключ не прайшоў праверку</string>
+    <string name="settings_assistant_key_unchecked">Ключ не правераны</string>
+    <string name="settings_assistant_works_offline">Працуе без інтэрнэту</string>
+    <string name="settings_assistant_tile_change">Змяніць ›</string>
+    <string name="settings_assistant_tile_offline">Без інтэрнэту</string>
+    <string name="settings_assistant_voice_offline_sub">без інтэрнэту</string>
+    <string name="settings_assistant_voice_online_sub">з інтэрнэтам</string>
+    <string name="settings_assistant_voice_off">Выключаны</string>
+    <string name="settings_assistant_persona_header">Характар і імя</string>
+    <string name="settings_assistant_more_title">Дадаткова</string>
+    <string name="settings_assistant_more_hint">распазнаванне, журнал, чат, штатны памочнік BYD</string>
+    <string name="settings_conn_key_not_set">Ключ не зададзены</string>
+    <string name="settings_conn_custom_empty">Не наладжана. Адрас сервера, ключ і мадэль.</string>
+    <string name="settings_conn_status_ok_today">працуе, правераны сёння а %1$s</string>
+    <string name="settings_conn_status_ok_date">працуе, правераны %1$s</string>
+    <string name="settings_conn_status_failed">не прайшоў праверку</string>
+    <string name="settings_conn_status_unchecked">не правераны</string>
+    <string name="settings_conn_from_phone">З тэлефона</string>
+    <string name="settings_conn_enter_key">Увесці ключ</string>
+    <string name="settings_conn_configure">Наладзіць</string>
+    <string name="settings_conn_delete_key">Выдаліць ключ</string>
+    <string name="settings_conn_open_connection">Падключэнне</string>
+    <string name="settings_conn_model_section">Мадэль</string>
+    <string name="settings_btn_assign_other">Прызначыць іншую</string>
+    <string name="settings_btn_assign_hint">Пасля «Прызначыць іншую» націсніце патрэбную кнопку на рулі.</string>
+    <string name="settings_currency_custom_item">Свая валюта…</string>
+    <string name="settings_currency_custom_title">Свая валюта</string>
+    <string name="settings_currency_custom_hint">Як паказваць у цане</string>
+    <string name="settings_currency_custom_example">Прыклад: 0,45 %1$s за кВт·г</string>
+    <string name="settings_currency_custom_save">Захаваць</string>
+    <string name="setup_step_language">Мова</string>
+    <string name="setup_lang_q">На якой мове размаўляць з памочнікам?</string>
+    <string name="setup_lang_hint">Змяніць можна потым у наладах.</string>
+    <string name="setup_lang_online_badge">праз інтэрнэт</string>
+    <string name="setup_mode_offline_disabled_lang">Для гэтай мовы толькі з інтэрнэтам</string>
+    <string name="setup_conn_disabled_online_lang">Для гэтай мовы распазнаванне маўлення працуе праз ключ OpenRouter</string>
+    <string name="setup_asr_desc_online">Маўленне на гэтай мове распазнаецца ў воблаку праз ключ OpenRouter. Спампуем толькі дэтэктар маўлення, 2 МБ.</string>
+    <string name="setup_asr_hint_online">Каб памочнік чуў пачатак і канец фразы.</string>
+    <string name="setup_asr_vad_ready">Дэтэктар маўлення гатовы</string>
+    <string name="setup_asr_vad_failed">Не ўдалося спампаваць дэтэктар маўлення</string>
+    <string name="settings_assistant_lang_offline_and_online">без інтэрнэту і з інтэрнэтам</string>
+    <string name="settings_assistant_lang_online_only">толькі з інтэрнэтам</string>
+    <string name="settings_assistant_lang_page_title">Мова памочніка</string>
+    <string name="settings_lang_need_recognition">Патрэбна распазнаванне маўлення для гэтай мовы, %1$d МБ</string>
+    <string name="settings_lang_need_vad">Патрэбны дэтэктар маўлення, 2 МБ</string>
+    <string name="settings_lang_need_openrouter">Патрэбны ключ OpenRouter: маўленне на гэтай мове распазнаецца ў воблаку</string>
+    <string name="settings_lang_need_voice">Трэба спампаваць голас</string>
+    <string name="settings_lang_action_download">Спампаваць</string>
+    <string name="settings_lang_ready">Усё гатова для гэтай мовы</string>
+    <string name="settings_agent_locked_desc">Для гэтай мовы памочнік працуе толькі з інтэрнэтам</string>
+
+    <!-- Setup presets (bydmate_setup_*.json) -->
+    <string name="settings_preset_header">Прэсет налад</string>
+    <string name="settings_preset_save_title">Захаваць прэсет</string>
+    <string name="settings_preset_save_desc">Файл bydmate_setup_*.json у Спампоўках: толькі налады, без ключоў, месцаў і паездак</string>
+    <string name="settings_preset_apply_title">Ужыць прэсет</string>
+    <string name="settings_preset_apply_desc">Абярыце файл bydmate_setup_*.json са Спамповак і праверце змены перад ужываннем</string>
+    <string name="settings_preset_apply_button">Выбраць файл</string>
+    <string name="settings_preset_applied">Прэсет ужыты: абноўлена налад — %1$d</string>
+    <string name="settings_preset_name_title">Захаваць прэсет</string>
+    <string name="settings_preset_name_label">Назва прэсета</string>
+    <string name="settings_preset_save_note">У файл трапяць толькі налады праграмы. API-ключы, токены, месцы, тарыфы і гісторыя паездак не ўключаюцца.</string>
+    <string name="settings_preset_saved_title">Прэсет захаваны</string>
+    <string name="settings_preset_saved_file">Файл захаваны ў Спампоўках: %1$s</string>
+    <string name="settings_preset_pick_title">Абярыце прэсет</string>
+    <string name="settings_preset_pick_empty">У папцы Спампоўкі няма файлаў bydmate_setup_*.json</string>
+    <string name="settings_preset_error_too_large">Файл занадта вялікі: прэсет налад не можа перавышаць 64 КБ</string>
+    <string name="settings_preset_error_invalid">Не ўдалося прачытаць прэсет: файл пашкоджаны або мае няправільны фармат</string>
+    <string name="settings_preset_error_newer_version">Гэты прэсет створаны ў больш новай версіі BYDMate. Абнавіце праграму</string>
+    <string name="settings_preset_preview_title_fallback">Ужыць прэсет</string>
+    <string name="settings_preset_preview_summary">Зменіцца налад: %1$d (без змен: %2$d)</string>
+    <string name="settings_preset_preview_nothing">Усе налады з гэтага прэсета ўжо супадаюць з бягучымі або прапушчаны.</string>
+    <string name="settings_preset_preview_warnings_title">Звярніце ўвагу</string>
+    <string name="settings_preset_preview_apply_button">Ужыць</string>
+    <string name="settings_preset_field_split_narrow_side">Бок вузкай часткі (1/3)</string>
+    <string name="settings_preset_field_agent_gender">Пол голасу</string>
+    <string name="settings_preset_warn_missing_package">«%1$s»: праграма %2$s не ўсталявана — прапушчана</string>
+    <string name="settings_preset_warn_incompatible">«%1$s»: значэнне несумяшчальнае з бягучымі наладамі — прапушчана</string>
+    <string name="settings_preset_warn_overlay_permission">Уключэнне віджэта прапушчана: няма дазволу на адлюстраванне паверх іншых вокнаў</string>
+    <string name="settings_preset_warn_blind_spot_permission">Камера сляпых зон прапушчана: патрэбны дазволы на камеру і паказ паверх вокнаў</string>
+    <string name="settings_preset_warn_adb_restore_unsupported">Аднаўленне ADB пасля перазагрузкі недаступна на гэтай версіі Android — прапушчана</string>
+    <string name="settings_preset_warn_direct_projection_forced">Рэжым вываду на прыборку зафіксаваны на гэтай машыне — прапушчана</string>
+    <string name="settings_preset_warn_reboot_required">Для часткі налад праекцыі або падзелу экрана можа спатрэбіцца перазагрузка мультымедыя</string>
+    <string name="settings_preset_warn_voice_lang_agent_and_voice">Мова памочніка «%1$s» пераключыць рэжым агента і падбярэ прыдатны голас</string>
+    <string name="settings_preset_warn_voice_lang_agent">Мова памочніка «%1$s» зменіць рэжым працы галасавога агента</string>
+    <string name="settings_preset_warn_voice_lang_voice">Мова памочніка «%1$s» падбярэ прыдатны голас агучкі</string>
+    <string name="settings_preset_warn_unknown_keys">Прапушчана незнаёмых параметраў: %1$d (магчыма, з іншай версіі праграмы)</string>
+
+    <!-- Wave 3C: Settings IA, Status/HU Monitor, QR Log/Token, Appearance & Lava.top Donate -->
+    <string name="settings_section_status_title">Статус і манітор</string>
+    <string name="settings_section_appearance_title">Знешні выгляд</string>
+    <string name="settings_section_car_tariffs_title">Аўто і тарыфы</string>
+    <string name="settings_section_assistant_title">Памочнік</string>
+    <string name="settings_section_screens_widget_title">Экраны і віджэт</string>
+    <string name="settings_section_data_services_title">Даныя і сэрвісы</string>
+    <string name="settings_section_help_about_title">Даведка і аб праграме</string>
+    <string name="settings_search_placeholder">Пошук налад…</string>
+    <string name="settings_search_clear">Ачысціць пошук</string>
+    <string name="settings_search_empty">Нічога не знойдзена</string>
+    <string name="donate_lava_label">Карткай · Lava.top (свет і СНД)</string>
+    <string name="donate_lava_body">Карткі свету ($/€), Apple Pay, PayPal, карткі РФ і СБП. Адкрыйце спасылку на тэлефоне і пазначце любую суму.</string>
+    <string name="donate_link_copied_toast">Спасылка скапіявана</string>
+    <string name="keypage_title_telegram">Токен бота Telegram</string>
+    <string name="keypage_title_abrp">Токен ABRP</string>
+    <string name="keypage_title_webhook">URL вэбхука</string>
+    <string name="setup_key_token_placeholder">Увесці токен</string>
+    <string name="settings_status_services_header">Стан сэрвісаў</string>
+    <string name="settings_status_all_ok_summary">%1$d з %2$d у норме</string>
+    <string name="settings_status_srv_tracking">Сэрвіс збору</string>
+    <string name="settings_status_srv_vehicle_data">Даныя машыны</string>
+    <string name="settings_status_srv_adb">Памочнік каманд ADB</string>
+    <string name="settings_status_srv_autostart">Аўтазапуск</string>
+    <string name="settings_status_srv_widget">Плавальны віджэт</string>
+    <string name="settings_status_srv_a11y_notif">Апавяшчэнні і кнопкі</string>
+    <string name="settings_status_on">Працуе</string>
+    <string name="settings_status_off">Выключаны</string>
+    <string name="settings_status_connected">Падключана</string>
+    <string name="settings_status_disconnected">Няма даных</string>
+    <string name="settings_status_needs_permission">Няма дазволу</string>
+    <string name="settings_status_action_start">Запусціць</string>
+    <string name="settings_status_action_check">Праверыць</string>
+    <string name="settings_status_action_open">Адкрыць</string>
+    <string name="settings_status_action_allow">Дазволіць</string>
+    <string name="settings_status_action_configure">Наладзіць</string>
+    <string name="settings_status_action_repair">Уключыць</string>
+    <string name="settings_hu_monitor_header">Манітор галаўной прылады</string>
+    <string name="settings_hu_degraded_banner">Поўныя датчыкі працэсара і працэсаў даступны з памочнікам каманд ADB</string>
+    <string name="settings_hu_cpu_label">Працэсар</string>
+    <string name="settings_hu_temp_label">Тэмпература</string>
+    <string name="settings_hu_ram_label">Памяць (АЗП)</string>
+    <string name="settings_hu_app_pss_label">BYDMate (PSS)</string>
+    <string name="settings_hu_ram_value">%1$d / %2$d МБ (%3$d%%)</string>
+    <string name="settings_hu_mb_value">%1$d МБ</string>
+    <string name="settings_hu_thermal_none">Норма</string>
+    <string name="settings_hu_thermal_light">Цёплы</string>
+    <string name="settings_hu_thermal_moderate">Павышаная</string>
+    <string name="settings_hu_thermal_severe">Гарачы</string>
+    <string name="settings_hu_thermal_critical">Перагрэў</string>
+    <string name="settings_hu_top_procs_header">Нагрузка па працэсах (толькі чытанне)</string>
+    <string name="settings_hu_col_process">Працэс</string>
+    <string name="settings_hu_col_cpu">CPU</string>
+    <string name="settings_hu_col_ram">АЗП</string>
+    <string name="settings_hu_loading">Збор даных…</string>
+    <string name="settings_hu_storage_label">Дыск (сховішча)</string>
+    <string name="settings_hu_storage_free_of">з %1$s · занята %2$d%%</string>
+    <string name="settings_hu_cpu_sub">Нагрузка сістэмы</string>
+    <string name="settings_hu_self_app_badge">гэта праграма</string>
+    <string name="settings_hu_gb_value">%1$s ГБ</string>
+    <string name="settings_support_summary_title">Зводка для падтрымкі</string>
+    <string name="settings_support_summary_desc">Кароткая тэхнічная зводка аб сістэме і сэрвісах без асабістых даных, VIN, каардынат і ключоў</string>
+    <string name="settings_support_summary_button">Скапіяваць зводку для падтрымкі</string>
+    <string name="settings_support_summary_copied">Зводка скапіявана</string>
+    <string name="settings_log_qr_button">Спампаваць лог на тэлефон (QR)</string>
+    <string name="settings_log_qr_title">Спампаваць лог на тэлефон</string>
+    <string name="settings_log_qr_hint">Навядзіце камеру тэлефона на QR-код, каб спампаваць файл %1$s па Wi-Fi.</string>
+    <string name="settings_log_qr_no_wifi">Падключыце тэлефон і машыну да аднаго Wi-Fi (або ўключыце кропку доступу на машыне), затым паспрабуйце зноў.</string>
+    <string name="settings_log_qr_downloaded">Файл спампаваны на тэлефон. Сервер спынены.</string>
+    <string name="settings_log_qr_timeout">Час чакання выйшаў. Абнавіце QR, калі трэба спампаваць файл.</string>
+    <string name="settings_log_qr_blocked">Зашмат памылковых запытаў. Абнавіце QR.</string>
+    <string name="settings_log_qr_file_missing">Файл лога не знойдзены або недаступны.</string>
+    <string name="settings_log_qr_start_failed">Не ўдалося запусціць лакальны сервер. Праверце Wi-Fi і паспрабуйце зноў.</string>
+    <string name="settings_log_qr_refresh">Новы QR</string>
+    <string name="settings_theme_header">Тэма афармлення</string>
+    <string name="settings_theme_auto">Аўта</string>
+    <string name="settings_theme_dark">Цёмная</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_auto_now_dark">Аўта: зараз цёмная тэма</string>
+    <string name="settings_theme_auto_now_light">Аўта: зараз светлая тэма</string>
+    <string name="settings_car_visual_header">Аўтамабіль на Галоўнай</string>
+    <string name="settings_car_visual_label">Мадэль на фоне</string>
+    <string name="settings_car_auto_detected">Аўтавызначэнне (%1$s)</string>
+    <string name="settings_car_bg_none">Без фону</string>
+    <string name="settings_car_bg_custom_active">Сваё фота</string>
+    <string name="settings_car_custom_photo_button">Сваё фота</string>
+    <string name="settings_car_custom_photo_clear">Выдаліць фота</string>
+    <string name="settings_car_custom_photo_saved">Усталявана сваё фота</string>
+    <string name="settings_car_custom_photo_error">Не ўдалося загрузіць фота</string>
+    <string name="settings_screens_tile_widget">Плавальны віджэт</string>
+    <string name="settings_screens_tile_cluster">Прыборка</string>
+    <string name="settings_screens_tile_hud">Праекцыя HUD</string>
+    <string name="settings_screens_tile_blind_spot">Сляпыя зоны</string>
+    <string name="settings_screens_tile_split">Падзел экрана</string>
+    <string name="settings_tile_open">Адкрыць ›</string>
+    <string name="settings_data_tile_telegram">Telegram</string>
+    <string name="settings_data_tile_abrp">ABRP</string>
+    <string name="settings_data_tile_webhook">Вэбхук</string>
+    <string name="settings_data_tile_backup">Копіі і прэсеты</string>
+    <string name="settings_data_not_connected">Не падключаны</string>
+    <string name="settings_data_token_set">Токен зададзены</string>
+    <string name="settings_data_token_empty">Токен не зададзены</string>
+    <string name="settings_data_url_set">URL зададзены</string>
+    <string name="settings_data_url_empty">URL не зададзены</string>
+    <string name="settings_data_qr_toggle">Увесці з тэлефона (QR)</string>
+    <string name="settings_data_qr_hide">Схаваць QR</string>
+    <string name="settings_help_guides_header">Даведка і інструкцыі</string>
+    <string name="settings_help_guides_desc">Убудаваная гісторыя змен і інструкцыя працуюць афлайн. Хуткія праверкі ADB, аўтазапуску і запіс логаў знаходзяцца ў раздзеле «Статус і манітор».</string>
+    <string name="settings_help_resets_header">Скід дыягностыкі</string>
+    <string name="settings_about_version_label">Версія праграмы</string>
+    <string name="welcome_restore_backup_link">Ёсць рэзервовая копія або прэсет? Аднавіць ›</string>
+    <string name="docs_changelog_title">Што новага</string>
+    <string name="docs_changelog_subtitle">Гісторыя змен і новыя функцыі па версіях</string>
+    <string name="docs_guide_title">Інструкцыя</string>
+    <string name="docs_guide_subtitle">Дапаможнік па функцыях, наладзе і дыягностыцы</string>
+    <string name="docs_search_changelog_placeholder">Пошук па версіях…</string>
+    <string name="docs_search_guide_placeholder">Пошук па інструкцыі…</string>
+    <string name="docs_search_empty">Нічога не знойдзена</string>
+    <string name="docs_load_error">Не ўдалося загрузіць дакумент</string>
+    <string name="docs_retry_button">Паўтарыць</string>
+    <string name="docs_copy_button">Скапіяваць</string>
+    <string name="docs_copied_toast">Скапіявана</string>
+    <string name="docs_code_label">Каманда</string>
+    <string name="docs_badge_new">NEW</string>
+    <string name="docs_update_banner_text">Абноўлена да v%1$s · Што новага</string>
+    <string name="docs_update_banner_dismiss">Схаваць паведамленне</string>
+    <string name="docs_versions_header">ВЕРСІІ</string>
+    <string name="docs_toc_header">РАЗДЗЕЛЫ</string>
+    <string name="docs_search_results_count">Знойдзена: %1$d</string>
+    <string name="docs_action_open_settings">Адкрыць у Наладах</string>
+    <string name="docs_action_open_screen">Адкрыць раздзел</string>
+    <string name="docs_action_open_tariffs">Адкрыць тарыфы</string>
+    <string name="docs_action_open_donate">Падтрымаць праект</string>
+    <string name="docs_group_other">Іншае</string>
+
+    <!-- Year in Review 2026 -->
+    <string name="yir_badge_club">КЛУБНАЯ КАРТКА · 2026</string>
+    <string name="yir_badge_dmi">DM-i · 2026</string>
+    <string name="yir_brand_slogan">Другі мозг вашага BYD</string>
+
+    <string name="yir_role_first_miles_title">ПЕРШЫЯ КІЛАМЕТРЫ</string>
+    <string name="yir_role_first_miles_subtitle">Толькі падключыўся да BYDMate, рэкорды наперадзе</string>
+    <string name="yir_role_hybrid_trickster_title">ГІБРЫДНЫ ХІТРЭЦ</string>
+    <string name="yir_role_hybrid_trickster_subtitle">Купіў гібрыд, ездзіць як на электрычцы</string>
+    <string name="yir_role_all_range_tank_title">АЎТАНОМНЫ ТАНК</string>
+    <string name="yir_role_all_range_tank_subtitle">І разетка, і бак: даедзе туды, дзе няма зарадак</string>
+    <string name="yir_role_eco_ninja_title">ЭКА-НІНДЗЯ</string>
+    <string name="yir_role_eco_ninja_subtitle">Цішэй за вецер, эканомней за пашпарт</string>
+    <string name="yir_role_kilowatt_boss_title">ГРАЗА КІЛАВАТ</string>
+    <string name="yir_role_kilowatt_boss_subtitle">Батарэя створана ехаць, а не пыліцца</string>
+    <string name="yir_role_highway_voyager_title">СКАРЫЦЕЛЬ ТРАС</string>
+    <string name="yir_role_highway_voyager_subtitle">Зарадка на трасе, гарызонт у лабавым</string>
+    <string name="yir_role_night_phantom_title">НАЧНЫ ПРЫВІД</string>
+    <string name="yir_role_night_phantom_subtitle">Пакуль горад спіць, траса вольная</string>
+    <string name="yir_role_dawn_driver_title">ЖАЎРАНАК НА ТОКУ</string>
+    <string name="yir_role_dawn_driver_subtitle">Ловіць зялёную хвалю да першых затораў</string>
+    <string name="yir_role_weekend_king_title">КАРОЛЬ ВЫХАДНЫХ</string>
+    <string name="yir_role_weekend_king_subtitle">У будні адпачывае, у выхадныя катае напоўніцу</string>
+    <string name="yir_role_mobile_lounge_title">КАБІНЕТ НА КОЛАХ</string>
+    <string name="yir_role_mobile_lounge_subtitle">Уласная гасцёўня з кліматам і Wi-Fi</string>
+    <string name="yir_role_fast_charge_hunter_title">ПАЛЯЎНІЧЫ ЗА ХУТКАЙ</string>
+    <string name="yir_role_fast_charge_hunter_subtitle">15 хвілін на каву і зноў 80%</string>
+    <string name="yir_role_home_charger_zen_title">ГАСПАДАР РАЗЕТКІ</string>
+    <string name="yir_role_home_charger_zen_subtitle">Раніцай заўсёды поўны зарад без чэргаў</string>
+    <string name="yir_role_city_sprinter_title">ГАРАДСКІ СПРЫНТАР</string>
+    <string name="yir_role_city_sprinter_subtitle">Кароткія прабежкі, але кожны дзень у страі</string>
+    <string name="yir_role_nonstop_driver_title">ВЕЧНЫ РУХАВІК</string>
+    <string name="yir_role_nonstop_driver_subtitle">Паркоўка яго амаль не бачыць: жыве ў дарозе</string>
+    <string name="yir_role_steady_force_title">СПАКОЙНАЯ СІЛА</string>
+    <string name="yir_role_steady_force_subtitle">Ніякай мітусні: роўны ход і поўны кантроль</string>
+
+    <plurals name="yir_fact_drive_hours_days">
+        <item quantity="one">%1$d гадзіна за рулём: амаль %2$d сутак у крэсле BYD</item>
+        <item quantity="few">%1$d гадзіны за рулём: амаль %2$d сутак у крэсле BYD</item>
+        <item quantity="many">%1$d гадзін за рулём: амаль %2$d сутак у крэсле BYD</item>
+        <item quantity="other">%1$d гадзін за рулём: амаль %2$d сутак у крэсле BYD</item>
+    </plurals>
+    <plurals name="yir_fact_idle_climate">
+        <item quantity="one">%1$d гадзіна з кліматам на паркоўцы: другая гасцёўня</item>
+        <item quantity="few">%1$d гадзіны з кліматам на паркоўцы: другая гасцёўня</item>
+        <item quantity="many">%1$d гадзін з кліматам на паркоўцы: другая гасцёўня</item>
+        <item quantity="other">%1$d гадзін з кліматам на паркоўцы: другая гасцёўня</item>
+    </plurals>
+    <string name="yir_fact_cost_per_100">Сярэдняя цана 100 км за год: %1$s</string>
+    <string name="yir_fact_night_home">Зараджаецца дома па начах, пакуль тарыф спіць</string>
+    <string name="yir_fact_peak_dc">Пік зарадкі года: %1$d кВт, хутчэй за кубак кавы</string>
+    <string name="yir_fact_longest_trip">Рэкорд года: %1$s км за адзін раз</string>
+    <string name="yir_fact_peak_hour">Пік выездаў а %1$s: заторы пачакаюць</string>
+    <string name="yir_fact_top_weekday">%1$s: ваш самы актыўны дзень на колах</string>
+    <string name="yir_fact_top_month">%1$s стаў галоўным месяцам года: %2$s км</string>
+    <string name="yir_fact_day_streak">%1$d дзён запар за рулём без ніводнага выхаднога</string>
+    <string name="yir_fact_high_soh_cycles">%1$d поўных цыклаў і %2$d%% SoH: батарэя трымае форму</string>
+    <string name="yir_fact_zero_fuel_streak">%1$d паездак запар без ніводнай кроплі бензіну</string>
+    <string name="yir_fact_active_rules">%1$d сцэнарыяў аўтаматызацыі працуюць кожны дзень</string>
+
+    <string name="yir_unit_kwh">кВт·г</string>
+    <string name="yir_unit_liters">л</string>
+    <string name="yir_hero_ev_subtitle">сярэдні расход на 100 км</string>
+    <string name="yir_hero_record_badge">Рэкорд: %1$s</string>
+    <string name="yir_hero_dmi_on_ev">на электра</string>
+    <string name="yir_hero_dmi_ev_bar">Электра · %1$s км</string>
+    <string name="yir_hero_dmi_ice_bar">ДВС · %1$s км</string>
+    <string name="yir_hero_dmi_combined_sub">кВт·г + л на 100 км</string>
+    <string name="yir_value_km">%1$s км</string>
+    <plurals name="yir_trips_count">
+        <item quantity="one">%1$s паездка</item>
+        <item quantity="few">%1$s паездкі</item>
+        <item quantity="many">%1$s паездак</item>
+        <item quantity="other">%1$s паездак</item>
+    </plurals>
+    <string name="yir_value_ac_share">%1$d%% AC</string>
+    <string name="yir_label_ac_share">хатняя зарадка</string>
+    <string name="yir_value_dc_share">%1$d%% DC</string>
+    <string name="yir_label_dc_share">хуткія станцыі</string>
+    <string name="yir_label_peak_hour">пікавая гадзіна выезду</string>
+    <string name="yir_value_hours">%1$s г</string>
+    <string name="yir_label_behind_wheel">за рулём</string>
+    <string name="yir_label_active_days">за рулём</string>
+    <string name="yir_value_hybrid_cons">%1$s + %2$s л</string>
+    <string name="yir_value_fuel_liters">%1$s л</string>
+    <string name="yir_label_fuel_year">бензіну за год</string>
+    <plurals name="yir_days_count">
+        <item quantity="one">%1$s дзень</item>
+        <item quantity="few">%1$s дні</item>
+        <item quantity="many">%1$s дзён</item>
+        <item quantity="other">%1$s дзён</item>
+    </plurals>
+    <string name="yir_label_on_the_road">у дарозе</string>
+    <string name="yir_value_soh">%1$d%% SoH</string>
+    <string name="yir_label_soh_like_new">як новая</string>
+    <string name="yir_label_cost_per_100">цана 100 км</string>
+    <plurals name="yir_cycles_count">
+        <item quantity="one">%1$s цыкл</item>
+        <item quantity="few">%1$s цыклы</item>
+        <item quantity="many">%1$s цыклаў</item>
+        <item quantity="other">%1$s цыклаў</item>
+    </plurals>
+    <string name="yir_label_battery">батарэі</string>
+    <string name="yir_value_total_kwh">%1$s кВт·г</string>
+    <string name="yir_label_total_energy">усяго энергіі</string>
+
+    <string name="yir_screen_title">Вынікі 2026</string>
+    <string name="yir_load_error">Не ўдалося сабраць вынікі года</string>
+    <string name="yir_qr_page_save_btn">Захаваць выяву</string>
+    <string name="yir_qr_page_hint">iPhone (Safari): утрымлівайце выяву і абярыце «Захаваць у Фота». Android (Chrome): націсніце кнопку вышэй.</string>
+    <string name="yir_action_qr">Спампаваць на тэлефон (QR)</string>
+    <string name="yir_action_qr_sub">Па лакальным Wi-Fi, без інтэрнэту</string>
+    <string name="yir_action_telegram">Адправіць у Telegram</string>
+    <string name="yir_action_telegram_sub">У ваш падключаны Telegram-бот</string>
+    <string name="yir_action_telegram_unconfigured">Наладзьце Telegram-бот у Наладах</string>
+    <string name="yir_action_save">Захаваць у Спампоўкі</string>
+    <string name="yir_action_save_sub">PNG 1080×1920 у папку Download</string>
+    <string name="yir_saved_toast">Захавана: %1$s</string>
+    <string name="yir_save_error">Не ўдалося захаваць картку</string>
+    <string name="yir_tg_sent_toast">Картка адпраўлена ў Telegram</string>
+    <string name="yir_tg_error">Не ўдалося адправіць у Telegram</string>
+    <string name="yir_qr_dialog_title">Спампаваць картку па Wi-Fi</string>
+    <string name="yir_qr_dialog_hint">Тэлефон і машына павінны быць у адной сетцы Wi-Fi. Навядзіце камеру тэлефона на QR-код.</string>
+    <string name="yir_qr_no_wifi">Падключыце машыну да Wi-Fi або ўключыце кропку доступу.</string>
+    <string name="yir_qr_start_failed">Не ўдалося запусціць лакальны сервер.</string>
+    <string name="yir_empty_state">За 2026 год пакуль няма паездак для выніковай карткі.</string>
+    <string name="yir_settings_title">Вынікі 2026</string>
+    <string name="yir_settings_subtitle">Калекцыйная картка кіроўцы за год</string>
+    <string name="yir_badge_cd">Адкрыць вынікі 2026 года</string>
+    <string name="yir_unlock_badge">Сакрэтны падарунак · 2026</string>
+    <string name="yir_unlock_title">Адкрыты 2 навагоднія ролі памочніка!</string>
+    <string name="yir_unlock_subtitle">Дзякуй, што правялі 2026 год з BYDMate! Добрых святаў і выдатных дарог. Паспрабуйце новыя ролі прама зараз:</string>
+    <string name="yir_unlock_santa_title">Дрэнны Санта</string>
+    <string name="yir_unlock_santa_tag">18+</string>
+    <string name="yir_unlock_santa_desc">Жорсткі чорны гумар і грубы мат у духу фільма Bad Santa. Каманды выконвае дакладна, лічбы не хлусіць.</string>
+    <string name="yir_unlock_santa_quote">«Урубіў падагрэў, усё ебашыць. Скажы дзякуй, што я сёння цвярозы... ну добра, амаль жывы.»</string>
+    <string name="yir_unlock_santa_cta">Уключыць Дрэннага Санту</string>
+    <string name="yir_unlock_reindeer_title">Добры Алень</string>
+    <string name="yir_unlock_reindeer_tag">Свята</string>
+    <string name="yir_unlock_reindeer_desc">Наіўны, добры і вясёлы алень з запрэжкі. Падбадзёрвае ў дарозе і радуецца кожнай паездцы.</string>
+    <string name="yir_unlock_reindeer_quote">«Ура, гатова! Памчалі далей, званочкі звіняць, усё працуе!»</string>
+    <string name="yir_unlock_reindeer_cta">Уключыць Добрага Аленя</string>
+    <string name="yir_unlock_selected_btn">✓ Уключана</string>
+    <string name="yir_unlock_footer_hint">Абедзве ролі разблакаваныя ў Наладах → Памочнік</string>
+    <string name="yir_unlock_footer_picked">✓ Роля «%1$s» уключана! Можна змяніць у Наладах → Памочнік</string>
+    <string name="yir_unlock_later">Пазней</string>
+    <string name="yir_unlock_done">Гатова</string>
 </resources>

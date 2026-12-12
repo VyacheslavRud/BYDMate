@@ -10,6 +10,7 @@ import com.bydmate.app.helper.dtc.writeDtcScanStatus
 import com.bydmate.app.helper.dtc.writeFirmwareStatus
 import com.bydmate.app.helper.dtc.writeTpmsStatus
 import com.bydmate.app.helper.offreport.OffReport
+import com.bydmate.app.helper.offreport.OffWiper
 import com.bydmate.app.helper.offreport.readOffReportArm
 import com.bydmate.app.helper.offreport.writeOffReportStatus
 import com.bydmate.app.helper.push.readRecStartRequest
@@ -89,6 +90,27 @@ internal fun handleOffReportTransact(code: Int, data: Parcel, reply: Parcel?): B
 }
 
 /**
+ * Power-off wiper arm/disarm verb (TX_OFF_WIPER_ARM), out of line like the report's.
+ * Every reply starts with a status int; a failure costs this call only.
+ */
+internal fun handleOffWiperTransact(data: Parcel, reply: Parcel?): Boolean {
+    runCatching {
+        val armed = data.readInt() != 0
+        val gearDev = data.readInt()
+        val gearFid = data.readInt()
+        val speedDev = data.readInt()
+        val speedFid = data.readInt()
+        if (armed) OffWiper.arm(gearDev, gearFid, speedDev, speedFid) else OffWiper.disarm()
+        reply?.writeInt(0)
+    }.onFailure { e ->
+        android.util.Log.w("OffWiper", "offwiper: tx failed: ${e.javaClass.simpleName}")
+        reply?.setDataSize(0)
+        reply?.writeInt(-1)
+    }
+    return true
+}
+
+/**
  * The manual fault-code scan and erase verbs, the tyre-sensor read and write, and the block
  * firmware check. START only
  * hands the job to its own thread and answers; the gear (getInt, tx 5) and, for the erase and the
@@ -130,6 +152,7 @@ internal fun handleDtcScanTransact(code: Int, data: Parcel, reply: Parcel?, svc:
                 reply?.writeInt(status)
             }
             HelperBinderProtocol.TX_TPMS_WRITE_START -> reply?.writeInt(handleTpmsWrite(data, svc, autoIface))
+            HelperBinderProtocol.TX_TPMS_PROBE_START -> reply?.writeInt(handleTpmsProbe(data, svc, autoIface))
             HelperBinderProtocol.TX_FW_READ_START -> {
                 val gearDev = data.readInt()
                 val gearFid = data.readInt()
@@ -170,6 +193,19 @@ private fun handleTpmsWrite(data: Parcel, svc: IBinder, autoIface: String): Int 
         "tpms write request gear=$gearDev/$gearFid speed=$speedDev/$speedFid n=$n " +
             "plan=${plan?.joinToString(",") { "0x%X:%08X>%08X".format(it.did, it.expectedOld, it.newId) }} reply=$status",
     )
+    return status
+}
+
+/** TX_TPMS_PROBE_START: gear and speed addresses as for a write; the start's reply. */
+private fun handleTpmsProbe(data: Parcel, svc: IBinder, autoIface: String): Int {
+    val gearDev = data.readInt()
+    val gearFid = data.readInt()
+    val speedDev = data.readInt()
+    val speedFid = data.readInt()
+    val status = DtcDaemon.scanner.startTpmsProbe(
+        accepted = { DtcDaemon.speed = { readDtcSpeed(svc, autoIface, speedDev, speedFid) } },
+    ) { readDtcGear(svc, autoIface, gearDev, gearFid) }
+    android.util.Log.i("DtcScan", "tpms probe request gear=$gearDev/$gearFid speed=$speedDev/$speedFid reply=$status")
     return status
 }
 

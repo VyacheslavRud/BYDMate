@@ -14,7 +14,7 @@ import javax.inject.Singleton
 class LlmError(val userMessage: String, cause: Throwable? = null) : Exception(userMessage, cause)
 
 /**
- * OpenAI-compatible [AgentBackend] over configurable connections (OpenRouter / z.ai /
+ * OpenAI-compatible [AgentBackend] over configurable connections (OpenRouter / Google /
  * custom). The primary connection is retried once on transient failures (timeout, 429,
  * 5xx); any remaining failure hands over to the fallback connection when one is set.
  * Both extra attempts are budgeted from the start of the turn ([RETRY_BUDGET_MS] /
@@ -53,7 +53,7 @@ class LlmAgentBackend @Inject constructor(
         // once, so a field the provider does not know can never silence the agent.
         suspend fun attempt(conn: LlmConnection): Result<AgentReply> {
             // The cache breakpoint is OpenRouter/Anthropic wire syntax; a custom endpoint or
-            // z.ai gets the plain string content it understands. Gemini gets none either: there
+            // Google direct gets the plain string content it understands. Gemini gets none either: there
             // the breakpoint creates the cache synchronously inside the request (+1.3 s to the
             // first token, measured 2026-09-25), the cache lives 5 minutes from that write, and a
             // read saves only ~60 ms over no cache at all, so every turn after a pause paid the write.
@@ -103,7 +103,7 @@ class LlmAgentBackend @Inject constructor(
     }
 
     private fun interrupted(result: Result<AgentReply>): Result<AgentReply> =
-        Result.failure(LlmError("Ответ оборвался, попробуй ещё раз", result.exceptionOrNull()))
+        Result.failure(LlmError(ERR_INTERRUPTED, result.exceptionOrNull()))
 
     private suspend fun call(
         conn: LlmConnection,
@@ -143,17 +143,28 @@ class LlmAgentBackend @Inject constructor(
 
     // Not an HTTP error (network, malformed body) maps to code 0 and lands in the generic text.
     private fun userMessage(e: Throwable?): String = when ((e as? LlmHttpException)?.code ?: 0) {
-        401, 403 -> "Ключ подключения не подходит, проверь настройки"
-        429 -> "Лимит запросов исчерпан, попробуй позже"
-        in 500..Int.MAX_VALUE -> "Сервер модели недоступен, попробуй позже"
-        402 -> "У провайдера модели закончились средства: пополни баланс или лимит ключа"
-        404 -> "Провайдер не нашёл модель или она не работает с инструментами, выбери другую в настройках"
-        400 -> "Провайдер отклонил запрос: проверь название модели в настройках или выбери другую"
-        else -> "Нет связи с сервером, скажи простую команду"
+        401, 403 -> ERR_BAD_KEY
+        429 -> ERR_RATE_LIMIT
+        in 500..Int.MAX_VALUE -> ERR_SERVER_UNAVAILABLE
+        402 -> ERR_NO_FUNDS
+        404 -> ERR_MODEL_NOT_FOUND
+        400 -> ERR_BAD_REQUEST
+        else -> ERR_NO_CONNECTION
     }
 
     companion object {
         private const val TAG = "LlmAgentBackend"
+
+        internal const val ERR_BAD_KEY = "Ключ подключения не подходит, проверь настройки"
+        internal const val ERR_RATE_LIMIT = "Лимит запросов исчерпан, попробуй позже"
+        internal const val ERR_SERVER_UNAVAILABLE = "Сервер модели недоступен, попробуй позже"
+        internal const val ERR_NO_FUNDS = "У провайдера модели закончились средства: пополни баланс или лимит ключа"
+        internal const val ERR_MODEL_NOT_FOUND =
+            "Провайдер не нашёл модель или она не работает с инструментами, выбери другую в настройках"
+        internal const val ERR_BAD_REQUEST =
+            "Провайдер отклонил запрос: проверь название модели в настройках или выбери другую"
+        internal const val ERR_NO_CONNECTION = AgentOrchestrator.NO_CONNECTION_TEXT
+        internal const val ERR_INTERRUPTED = "Ответ оборвался, попробуй ещё раз"
         /** A retry only pays off while the turn is still young; past this the network is the
          *  problem, not the request. */
         internal const val RETRY_BUDGET_MS = 10_000L
@@ -176,8 +187,9 @@ class LlmAgentBackend @Inject constructor(
                 // stream_options is only legal alongside stream=true; a non-streaming request
                 // carrying it is rejected as an invalid request by OpenAI-compatible endpoints.
                 .also { if (streaming) it.put("stream_options", JSONObject().put("include_usage", true)) }
-            LlmConnectionResolver.ID_ZAI -> JSONObject()
-                .put("thinking", JSONObject().put("type", "disabled"))
+            LlmConnectionResolver.ID_GOOGLE -> JSONObject()
+                .put("reasoning_effort", "minimal")
+                .also { if (streaming) it.put("stream_options", JSONObject().put("include_usage", true)) }
             LlmConnectionResolver.ID_CUSTOM -> parseExtraJson(conn.extraJson).also {
                 if (it == null && conn.extraJson.isNotBlank()) Log.w(TAG, "custom extra params ignored: not a JSON object")
             }

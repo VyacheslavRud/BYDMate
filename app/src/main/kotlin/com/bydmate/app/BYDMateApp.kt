@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.app.Application.ActivityLifecycleCallbacks
 import android.content.Context
+import android.content.res.Configuration as AndroidConfiguration
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -15,6 +16,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import com.bydmate.app.agent.LlmConnectionMigration
 import com.bydmate.app.data.local.DataThinningWorker
 import com.bydmate.app.data.local.HistoryImporter
 import com.bydmate.app.data.local.LocalePreferences
@@ -28,6 +30,7 @@ import com.bydmate.app.data.repository.SettingsRepository
 import com.bydmate.app.diagnostics.Trace
 import com.bydmate.app.diagnostics.TraceArea
 import com.bydmate.app.diagnostics.TraceJournal
+import com.bydmate.app.ui.theme.ThemeModeController
 import com.bydmate.app.ui.widget.WidgetController
 import com.bydmate.app.ui.widget.WidgetPreferences
 import com.bydmate.app.util.CrashLog
@@ -57,7 +60,9 @@ class BYDMateApp : Application(), Configuration.Provider {
     @Inject lateinit var driveModeRuleMigration: DriveModeRuleMigration
     @Inject lateinit var trunkRuleMigration: TrunkRuleMigration
     @Inject lateinit var powerStateRuleMigration: PowerStateRuleMigration
+    @Inject lateinit var llmConnectionMigration: LlmConnectionMigration
     @Inject lateinit var traceJournal: TraceJournal
+    @Inject lateinit var themeModeController: ThemeModeController
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -90,8 +95,11 @@ class BYDMateApp : Application(), Configuration.Provider {
         }
         installCrashHandler()
         bootstrapLocale()
+        themeModeController.start(appScope)
         initOsmdroid()
         appScope.launch {
+            // Migrate legacy z.ai key into the custom slot (also runs after restoring an older backup).
+            llmConnectionMigration.run()
             // v2.8.1: clear stale "DIPLUS" data_source value from pre-native-stack
             // builds. One-shot, gated by its own flag.
             settingsRepository.migrateDataSourceIfNeeded()
@@ -132,6 +140,13 @@ class BYDMateApp : Application(), Configuration.Provider {
         registerActivityLifecycleCallbacks(WidgetLifecycleCallbacks(this, splitOverlayController))
         // Start split-screen overlay observers (mirrors WidgetController init pattern).
         splitOverlayController.start(appScope)
+    }
+
+    override fun onConfigurationChanged(newConfig: AndroidConfiguration) {
+        super.onConfigurationChanged(newConfig)
+        if (::themeModeController.isInitialized) {
+            themeModeController.onAndroidUiModeChanged(newConfig.uiMode)
+        }
     }
 
     /**

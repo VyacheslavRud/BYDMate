@@ -2,6 +2,7 @@ package com.bydmate.app.data.remote
 
 import android.content.Context
 import android.util.Log
+import com.bydmate.app.BuildConfig
 import com.bydmate.app.data.local.LocalePreferences
 import com.bydmate.app.data.local.dao.ChargeDao
 import com.bydmate.app.data.local.dao.IdleDrainDao
@@ -20,6 +21,10 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Label passed into insight templates: custom currencies print their symbol, standard ones their ISO code. */
+internal fun insightCurrencyLabel(currency: SettingsRepository.Currency): String =
+    if (currency.code == SettingsRepository.CUSTOM_CURRENCY_CODE) currency.symbol else currency.code
 
 @Singleton
 class InsightsManager @Inject constructor(
@@ -47,6 +52,8 @@ class InsightsManager @Inject constructor(
         private const val KEY_MODELS_JSON = "models_json"
         private const val KEY_MODELS_DATE = "models_date"
         private const val KEY_V12_HISTORY = "v12_history"   // JSON array of {date:"yyyy-MM-dd", volts:Double}, max 7 entries
+        /** App version that wrote the cached advice; not an "insight_" key, so the legacy cleanup keeps it. */
+        internal const val KEY_CACHE_VERSION = "cache_version_code"
         private val LANGUAGE_CACHE_KEY = Regex("^insight_\\d{4}-\\d{2}-\\d{2}_[a-z]{2}_\\d+$")
 
         @JvmStatic
@@ -58,6 +65,7 @@ class InsightsManager @Inject constructor(
     }
 
     fun getCachedInsight(periodDays: Int = 7): InsightData? {
+        if (!cachedByThisVersion()) return null
         val json = prefs.getString(cacheKey(todayString(), currentLanguage(), periodDays), null) ?: return null
         return parseInsight(json)
     }
@@ -70,7 +78,7 @@ class InsightsManager @Inject constructor(
 
     fun getCachedDate(periodDays: Int = 7): String? {
         val today = todayString()
-        return if (prefs.contains(cacheKey(today, currentLanguage(), periodDays))) today else null
+        return if (cachedByThisVersion() && prefs.contains(cacheKey(today, currentLanguage(), periodDays))) today else null
     }
 
     private fun todayString(): String =
@@ -83,8 +91,14 @@ class InsightsManager @Inject constructor(
         localePreferences.getLanguage() ?: "ru"
 
     fun needsRefresh(periodDays: Int = 7): Boolean {
-        return !prefs.contains(cacheKey(todayString(), currentLanguage(), periodDays))
+        return !cachedByThisVersion() || !prefs.contains(cacheKey(todayString(), currentLanguage(), periodDays))
     }
+
+    /**
+     * The advice is cached for the day, and a new version can judge the same trips differently
+     * (#511: a -100 % change outlived the update until midnight), so only this version's cache counts.
+     */
+    private fun cachedByThisVersion(): Boolean = prefs.getInt(KEY_CACHE_VERSION, -1) == BuildConfig.VERSION_CODE
 
     fun migrateLegacyCache() {
         val keysToRemove = prefs.all.keys.filter { key ->
@@ -178,7 +192,10 @@ class InsightsManager @Inject constructor(
             put("dynamics", dynamicsArr)
             put("insights", org.json.JSONArray(insight.insights))
         }
-        prefs.edit()
+        val editor = prefs.edit()
+        // The first write of this version drops what another version cached (other periods and languages too).
+        if (!cachedByThisVersion()) prefs.all.keys.filter { it.startsWith("insight_") }.forEach { editor.remove(it) }
+        editor.putInt(KEY_CACHE_VERSION, BuildConfig.VERSION_CODE)
             .putString(cacheKey(todayString(), lang, periodDays), obj.toString())
             .apply()
     }
@@ -437,7 +454,8 @@ class InsightsManager @Inject constructor(
         val consPrevKm = consPrev.sumOf { it.distanceKm ?: 0.0 }
         val prevKwh = consPrev.sumOf { it.kwhConsumed ?: 0.0 }
         val prevAvgCons = if (consPrevKm > 0) prevKwh / consPrevKm * 100 else 0.0
-        val consumptionChangePct = if (prevAvgCons > 0) {
+        // Both windows need trips with battery consumption: a DM-i week on fuel has none (#511).
+        val consumptionChangePct = if (prevAvgCons > 0 && recentAvgCons > 0) {
             (recentAvgCons - prevAvgCons) / prevAvgCons * 100
         } else null
 
@@ -505,7 +523,7 @@ class InsightsManager @Inject constructor(
             bestTripKm = best?.distanceKm,
             worstTripCons = worst?.kwhPer100km,
             recentCost = recentCost,
-            currencyCode = currency.code,
+            currencyCode = insightCurrencyLabel(currency),
             drainKwh = drainKwh,
             drainHours = drainHours,
             voltage12v = liveData?.voltage12v,

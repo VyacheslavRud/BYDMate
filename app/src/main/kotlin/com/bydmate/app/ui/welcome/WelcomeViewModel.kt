@@ -35,6 +35,8 @@ data class WelcomeUiState(
     val isLoading: Boolean = false,
     val importStatus: String? = null,
     val isComplete: Boolean = false,
+    /** True when the user chose to open the assistant setup wizard right after Welcome. */
+    val openAssistantSetup: Boolean = false,
     val adbCheck: AdbCheck = AdbCheck.NotChecked,
 )
 
@@ -70,6 +72,19 @@ class WelcomeViewModel @Inject constructor(
         }
     }
 
+    /** Sets a user-typed custom currency symbol (trimmed and capped to [SettingsRepository.CUSTOM_CURRENCY_MAX_CHARS]). */
+    fun setCustomCurrency(text: String) {
+        val symbol = text.trim().take(SettingsRepository.CUSTOM_CURRENCY_MAX_CHARS)
+        if (symbol.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                currency = SettingsRepository.CUSTOM_CURRENCY_CODE,
+                currencySymbol = symbol,
+                currencyTouched = true,
+            )
+        }
+    }
+
     /** Applies the language right away so the following wizard steps render in it. */
     fun setLanguage(lang: String) {
         applyAppLanguage(appContext, localePreferences, lang)
@@ -101,7 +116,8 @@ class WelcomeViewModel @Inject constructor(
     fun nextStep() = _uiState.update { it.copy(step = (it.step + 1).coerceAtMost(TOTAL_STEPS)) }
     fun prevStep() = _uiState.update { it.copy(step = (it.step - 1).coerceAtLeast(1)) }
 
-    fun startBydMate() {
+    fun startBydMate(openAssistantSetup: Boolean = false) {
+        if (_uiState.value.isLoading) return
         viewModelScope.launch {
             // @ApplicationContext is not localized — resolve status strings via the app-selected language.
             val ctx = appContext.appLocalizedContext()
@@ -110,7 +126,11 @@ class WelcomeViewModel @Inject constructor(
             // Save all settings
             val state = _uiState.value
             settingsRepository.setString(SettingsRepository.KEY_BATTERY_CAPACITY, state.batteryCapacity)
-            settingsRepository.setString(SettingsRepository.KEY_CURRENCY, state.currency)
+            if (state.currency == SettingsRepository.CUSTOM_CURRENCY_CODE) {
+                settingsRepository.setCustomCurrency(state.currencySymbol)
+            } else {
+                settingsRepository.setString(SettingsRepository.KEY_CURRENCY, state.currency)
+            }
             settingsRepository.setString(SettingsRepository.KEY_HOME_TARIFF, state.homeTariff)
             settingsRepository.setString(SettingsRepository.KEY_DC_TARIFF, state.dcTariff)
 
@@ -136,7 +156,13 @@ class WelcomeViewModel @Inject constructor(
             // Start tracking service
             TrackingService.start(appContext, com.bydmate.app.service.AutostartTrace.TRIGGER_WELCOME)
 
-            _uiState.update { it.copy(isLoading = false, isComplete = true) }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isComplete = true,
+                    openAssistantSetup = openAssistantSetup,
+                )
+            }
         }
     }
 
@@ -148,6 +174,6 @@ class WelcomeViewModel @Inject constructor(
             if (lang == "zh") "CNY" else SettingsRepository.DEFAULT_CURRENCY
 
         private fun findCurrency(code: String): SettingsRepository.Currency =
-            SettingsRepository.CURRENCIES.find { it.code == code } ?: SettingsRepository.CURRENCIES.first()
+            SettingsRepository.resolveCurrency(code)
     }
 }

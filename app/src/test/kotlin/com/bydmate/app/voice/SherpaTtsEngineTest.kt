@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -532,22 +533,28 @@ class SherpaTtsEngineTest {
 
     @Test
     fun `textForSynthesis marks text for VITS_MULTI voices`() {
-        val result = SherpaTtsEngine.textForSynthesis(TtsVoiceEngine.VITS_MULTI, "малина") { text, style ->
-            assertEquals("малина", text)
-            assertEquals(RuStressMarker.Style.PLUS, style)
-            "мал+ина"
-        }
+        val result = SherpaTtsEngine.textForSynthesis(
+            TtsVoiceEngine.VITS_MULTI,
+            "малина",
+            mark = { text, style ->
+                assertEquals("малина", text)
+                assertEquals(RuStressMarker.Style.PLUS, style)
+                "мал+ина"
+            },
+            language = VoiceLanguage.RU,
+        )
         assertEquals("мал+ина", result)
     }
 
     @Test
-    fun `textForSynthesis marks text for SUPERTONIC voices with uppercase style`() {
-        val result = SherpaTtsEngine.textForSynthesis(TtsVoiceEngine.SUPERTONIC, "позвонит") { text, style ->
-            assertEquals("позвонит", text)
-            assertEquals(RuStressMarker.Style.UPPERCASE, style)
-            "позвонИт"
-        }
-        assertEquals("позвонИт", result)
+    fun `textForSynthesis leaves SUPERTONIC voices untouched in Russian, never calling the marker`() {
+        val result = SherpaTtsEngine.textForSynthesis(
+            TtsVoiceEngine.SUPERTONIC,
+            "Включаю подогрев руля",
+            mark = { _, _ -> error("marker must not run for SUPERTONIC voices") },
+            language = VoiceLanguage.RU,
+        )
+        assertEquals("Включаю подогрев руля", result)
     }
 
     @Test
@@ -555,6 +562,7 @@ class SherpaTtsEngineTest {
         val result = SherpaTtsEngine.textForSynthesis(
             TtsVoiceEngine.PIPER, "малина",
             mark = { _, _ -> error("marker must not run for PIPER voices") },
+            language = VoiceLanguage.RU,
         )
         assertEquals("малина", result)
     }
@@ -967,21 +975,21 @@ class SherpaTtsEngineTest {
     @Test
     fun `pcmCacheKey is stable for identical synthesis inputs`() {
         assertEquals(
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово."),
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово."),
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU),
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU),
         )
     }
 
     @Test
     fun `pcmCacheKey changes when any synthesis input changes`() {
-        val base = SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово.")
+        val base = SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU)
         val variants = listOf(
-            SherpaTtsEngine.pcmCacheKey("irina", 0, 1.0f, 33, 22_050, "Гот+ово."),   // voice
-            SherpaTtsEngine.pcmCacheKey("alena", 1, 1.0f, 33, 22_050, "Гот+ово."),   // speaker
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.2f, 33, 22_050, "Гот+ово."),   // speed
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 70, 22_050, "Гот+ово."),   // liveliness
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 24_000, "Гот+ово."),   // sample rate
-            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Готово."),    // unmarked text
+            SherpaTtsEngine.pcmCacheKey("irina", 0, 1.0f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU),   // voice
+            SherpaTtsEngine.pcmCacheKey("alena", 1, 1.0f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU),   // speaker
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.2f, 33, 22_050, "Гот+ово.", VoiceLanguage.RU),   // speed
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 70, 22_050, "Гот+ово.", VoiceLanguage.RU),   // liveliness
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 24_000, "Гот+ово.", VoiceLanguage.RU),   // sample rate
+            SherpaTtsEngine.pcmCacheKey("alena", 0, 1.0f, 33, 22_050, "Готово.", VoiceLanguage.RU),    // unmarked text
         )
         assertEquals(variants.size, variants.filterNot { it == base }.toSet().size)
     }
@@ -1038,5 +1046,98 @@ class SherpaTtsEngineTest {
         verify { mm.modelDirPath(any()) }
         assertEquals(gen, engine.generationForTest())   // warming is not speech: no supersession
         assertFalse(engine.speaking.value)
+    }
+
+    // --- Round B: voice language support in Supertonic / synthesis / readiness ---
+
+    @Test
+    fun `textForSynthesis skips stress marking for Supertonic in any language and always skips PIPER`() {
+        assertEquals(
+            "Hello there",
+            SherpaTtsEngine.textForSynthesis(
+                TtsVoiceEngine.SUPERTONIC,
+                "Hello there",
+                mark = { _, _ -> error("marker must not run for non-RU SUPERTONIC") },
+                language = VoiceLanguage.EN,
+            ),
+        )
+        assertEquals(
+            "Включаю подогрев руля",
+            SherpaTtsEngine.textForSynthesis(
+                TtsVoiceEngine.SUPERTONIC,
+                "Включаю подогрев руля",
+                mark = { _, _ -> error("marker must not run for RU SUPERTONIC") },
+                language = VoiceLanguage.RU,
+            ),
+        )
+        assertEquals(
+            "мал+ина",
+            SherpaTtsEngine.textForSynthesis(
+                TtsVoiceEngine.VITS_MULTI,
+                "малина",
+                mark = { text, style ->
+                    assertEquals("малина", text)
+                    assertEquals(RuStressMarker.Style.PLUS, style)
+                    "мал+ина"
+                },
+                language = VoiceLanguage.RU,
+            ),
+        )
+        VoiceLanguage.entries.forEach { lang ->
+            assertEquals(
+                "sample",
+                SherpaTtsEngine.textForSynthesis(
+                    TtsVoiceEngine.PIPER,
+                    "sample",
+                    mark = { _, _ -> error("marker must not run for PIPER") },
+                    language = lang,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `generationExtra returns lang map for Supertonic including Russian and null for VITS_MULTI and PIPER`() {
+        assertEquals(mapOf("lang" to "de"), SherpaTtsEngine.generationExtra(TtsVoiceEngine.SUPERTONIC, VoiceLanguage.DE))
+        assertEquals(mapOf("lang" to "en"), SherpaTtsEngine.generationExtra(TtsVoiceEngine.SUPERTONIC, VoiceLanguage.EN))
+        assertEquals(mapOf("lang" to "ru"), SherpaTtsEngine.generationExtra(TtsVoiceEngine.SUPERTONIC, VoiceLanguage.RU))
+        assertNull(SherpaTtsEngine.generationExtra(TtsVoiceEngine.PIPER, VoiceLanguage.EN))
+        assertNull(SherpaTtsEngine.generationExtra(TtsVoiceEngine.PIPER, VoiceLanguage.RU))
+        assertNull(SherpaTtsEngine.generationExtra(TtsVoiceEngine.VITS_MULTI, VoiceLanguage.RU))
+    }
+
+    @Test
+    fun `pcmCacheKey differs across voice languages for identical synthesis inputs`() {
+        val enKey = SherpaTtsEngine.pcmCacheKey("mark", 7, 1.0f, 33, 24_000, "Hello", VoiceLanguage.EN)
+        val deKey = SherpaTtsEngine.pcmCacheKey("mark", 7, 1.0f, 33, 24_000, "Hello", VoiceLanguage.DE)
+        val ruKey = SherpaTtsEngine.pcmCacheKey("mark", 7, 1.0f, 33, 24_000, "Hello", VoiceLanguage.RU)
+
+        assertNotEquals(enKey, deKey)
+        assertNotEquals(ruKey, enKey)
+    }
+
+    @Test
+    fun `isReady requires selected voice to speak active voiceLanguage`() {
+        val mm = mockk<TtsModelManager> { every { isReady(any()) } returns true }
+        val dmitriEn = SherpaTtsEngine(
+            mm,
+            selectedVoice = { TtsVoiceCatalog.byId("dmitri") },
+            voiceLanguage = { VoiceLanguage.EN },
+        )
+        assertFalse(dmitriEn.isReady())
+
+        val markEn = SherpaTtsEngine(
+            mm,
+            selectedVoice = { TtsVoiceCatalog.byId("mark") },
+            voiceLanguage = { VoiceLanguage.EN },
+        )
+        assertTrue(markEn.isReady())
+
+        val dmitriRu = SherpaTtsEngine(
+            mm,
+            selectedVoice = { TtsVoiceCatalog.byId("dmitri") },
+            voiceLanguage = { VoiceLanguage.RU },
+        )
+        assertTrue(dmitriRu.isReady())
     }
 }

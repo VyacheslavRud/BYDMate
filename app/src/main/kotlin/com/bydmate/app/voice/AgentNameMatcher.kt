@@ -5,12 +5,6 @@ package com.bydmate.app.voice
  *  distance 1 when the normalized name is 4+ chars AND token length differs by at
  *  most 1 (ASR near-misses like "лио" for "лео" come from vowel confusion). */
 object AgentNameMatcher {
-    fun matches(transcript: String, name: String): Boolean {
-        val target = normalize(name)
-        if (target.isEmpty()) return false
-        return tokens(transcript).any { tokenMatches(it, target) }
-    }
-
     /** Drops a leading name token ("Лео, открой окно" -> "открой окно") so NLU/agent see
      *  the command itself; a transcript that is ONLY the name is returned unchanged. */
     fun stripLeadingName(transcript: String, name: String): String {
@@ -22,10 +16,7 @@ object AgentNameMatcher {
     }
 
     private fun normalize(s: String): String =
-        s.lowercase().replace('ё', 'е').filter { it.isLetterOrDigit() }
-
-    private fun tokens(s: String): List<String> =
-        s.split(Regex("\\s+")).map(::normalize).filter { it.isNotEmpty() }
+        VoiceText.fold(s).filter { it.isLetterOrDigit() }
 
     private fun tokenMatches(token: String, target: String): Boolean {
         if (token == target) return true

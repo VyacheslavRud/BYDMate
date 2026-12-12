@@ -32,15 +32,13 @@ import com.bydmate.app.data.backup.PostRestoreItem
 import com.bydmate.app.data.backup.PostRestoreNotice
 import com.bydmate.app.ui.components.AppAlertDialog
 import com.bydmate.app.ui.openOverlayPermissionOrToast
-import com.bydmate.app.ui.theme.AccentGreen
-import com.bydmate.app.ui.theme.CardSurface
-import com.bydmate.app.ui.theme.TextPrimary
-import com.bydmate.app.ui.theme.TextSecondary
+import com.bydmate.app.ui.theme.BydTheme
 import com.bydmate.app.voice.TtsVoiceCatalog
 
 /** One dialog after a restore: only what still needs the user, one row per item. */
 @Composable
 fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
+    val colors = BydTheme.colors
     val report by viewModel.report.collectAsState()
     val asr by viewModel.asr.collectAsState()
     val tts by viewModel.tts.collectAsState()
@@ -64,8 +62,8 @@ fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
 
     AppAlertDialog(
         onDismissRequest = {},
-        containerColor = CardSurface,
-        title = { Text(stringResource(R.string.post_restore_title), color = TextPrimary, fontSize = 16.sp) },
+        containerColor = colors.cardSurface,
+        title = { Text(stringResource(R.string.post_restore_title), color = colors.textPrimary, fontSize = 16.sp) },
         text = {
             // Scrolls: with the largest text size all rows no longer fit a 1200 px tall screen.
             Box(modifier = Modifier.heightIn(max = 400.dp)) {
@@ -73,7 +71,7 @@ fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.post_restore_intro), color = TextSecondary, fontSize = 13.sp)
+                    Text(stringResource(R.string.post_restore_intro), color = colors.textSecondary, fontSize = 13.sp)
                     current.items.forEach { item ->
                         when (item) {
                             PostRestoreItem.Overlay -> ActionRow(
@@ -84,13 +82,9 @@ fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
                                 stringResource(R.string.post_restore_mic),
                                 stringResource(R.string.post_restore_allow),
                             ) { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-                            PostRestoreItem.Contacts -> ActionRow(
-                                stringResource(R.string.post_restore_contacts),
-                                stringResource(R.string.post_restore_allow),
-                            ) { permissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
                             PostRestoreItem.AsrModel -> DownloadRow(
                                 stringResource(R.string.post_restore_asr),
-                                stringResource(R.string.post_restore_download_asr),
+                                stringResource(R.string.post_restore_download_asr, viewModel.asrDownloadMb()),
                                 asr,
                                 asr.shortfall?.let {
                                     stringResource(R.string.settings_asr_gigaam_no_space, it.requiredMb, it.availableMb)
@@ -108,14 +102,14 @@ fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
                         }
                     }
                     if (PostRestoreNotice.REBOOT in current.notices) {
-                        Text(stringResource(R.string.post_restore_reboot), color = TextPrimary, fontSize = 13.sp)
+                        Text(stringResource(R.string.post_restore_reboot), color = colors.textPrimary, fontSize = 13.sp)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { viewModel.dismiss() }) {
-                Text(stringResource(R.string.post_restore_close), color = TextSecondary)
+            TextButton(onClick = { viewModel.dismiss() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.post_restore_close), color = colors.textSecondary)
             }
         },
     )
@@ -123,9 +117,12 @@ fun PostRestoreDialog(viewModel: PostRestoreViewModel) {
 
 @Composable
 private fun ActionRow(label: String, button: String, onClick: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        TextButton(onClick = onClick) { Text(button, color = AccentGreen) }
+    val colors = BydTheme.colors
+    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = colors.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(button, color = colors.accentGreen)
+        }
     }
 }
 
@@ -137,11 +134,12 @@ private fun DownloadRow(
     failedText: String,
     onClick: () -> Unit,
 ) {
+    val colors = BydTheme.colors
     val percent = download.percent
     if (percent == null) {
         Column {
             ActionRow(label, button, onClick)
-            if (download.failed) Text(failedText, color = TextSecondary, fontSize = 12.sp)
+            if (download.failed) Text(failedText, color = colors.textSecondary, fontSize = 12.sp)
         }
     } else {
         val progress = if (download.unpacking) {
@@ -150,8 +148,8 @@ private fun DownloadRow(
             stringResource(R.string.settings_voice_model_downloading, percent)
         }
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            Text(progress, color = TextSecondary, fontSize = 12.sp)
+            Text(label, color = colors.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            Text(progress, color = colors.textSecondary, fontSize = 12.sp)
         }
     }
 }

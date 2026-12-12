@@ -13,7 +13,10 @@ import android.util.Log
 import android.os.SystemClock
 import com.bydmate.app.agent.AgentOrchestrator
 import com.bydmate.app.agent.AgentResult
+import com.bydmate.app.agent.CheckStatus
+import com.bydmate.app.agent.LlmConnectionCheck
 import com.bydmate.app.agent.LlmConnectionResolver
+import com.bydmate.app.cluster.ClusterEntryPoint
 import com.bydmate.app.data.backup.AutoBackupPeriod
 import com.bydmate.app.data.backup.AutoBackupRunner
 import com.bydmate.app.data.backup.AutoBackupScheduler
@@ -24,6 +27,12 @@ import com.bydmate.app.data.backup.TelegramBackupSink
 import com.bydmate.app.data.backup.TelegramChat
 import com.bydmate.app.data.backup.TelegramError
 import com.bydmate.app.data.backup.TelegramSinkException
+import com.bydmate.app.data.setup.AndroidSetupPresetRuntime
+import com.bydmate.app.data.setup.SetupPresetApplier
+import com.bydmate.app.data.setup.SetupPresetCodec
+import com.bydmate.app.data.setup.SetupPresetFiles
+import com.bydmate.app.data.setup.SetupPresetParseResult
+import com.bydmate.app.data.setup.SetupPreview
 import com.bydmate.app.data.telegram.ReportField
 import com.bydmate.app.data.local.HistoryImporter
 import com.bydmate.app.data.local.LocalePreferences
@@ -43,13 +52,13 @@ import com.bydmate.app.domain.cost.CostCalculator
 import com.bydmate.app.domain.cost.MeasuredLosses
 import com.bydmate.app.data.repository.SettingsRepository
 import com.bydmate.app.service.UpdateChecker
+import com.bydmate.app.ui.setup.AssistantSettingsPort
 import com.bydmate.app.util.applyAppLanguage
 import com.bydmate.app.util.AppStrings
 import com.bydmate.app.util.appLocalizedContext
 import com.bydmate.app.R
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.json.JSONArray
-import org.json.JSONObject
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +72,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -77,13 +87,17 @@ import com.bydmate.app.service.BootReceiver
 import com.bydmate.app.cluster.DEFAULT_VOICE_KEYCODE
 import com.bydmate.app.cluster.voiceCompanionsToCsv
 import com.bydmate.app.voice.AgentPersona
+import com.bydmate.app.voice.AsrModelSpec
 import com.bydmate.app.voice.TtsGender
-import com.bydmate.app.voice.RuStressMarker
 import com.bydmate.app.voice.TtsEngine
 import com.bydmate.app.voice.TtsModelManager
 import com.bydmate.app.voice.TtsVoiceCatalog
 import com.bydmate.app.voice.GigaAmModelManager
 import com.bydmate.app.voice.ContinuousAsr
+import com.bydmate.app.voice.VoiceLanguage
+import com.bydmate.app.voice.VoiceModelDownloads
+import com.bydmate.app.voice.VoiceSamples
+import com.bydmate.app.voice.online.OnlineVoiceCatalog
 import com.bydmate.app.voice.online.TtsRouter
 import java.io.File
 import java.security.SecureRandom
@@ -175,9 +189,7 @@ data class SettingsUiState(
     val aliceSaveStatus: String? = null,
     val autoCheckUpdates: Boolean = true,
     val abrpTelemetryEnabled: Boolean = false,
-    val abrpApiKey: String = "",
     val abrpUserToken: String = "",
-    val abrpCarModel: String = "",
     val abrpSendLocation: Boolean = false,
     val abrpSaveStatus: String? = null,
     val webhookEnabled: Boolean = false,
@@ -197,6 +209,14 @@ data class SettingsUiState(
     val savedBackup: SavedBackup? = null,
     /** Parts the manual save offers checked: the last choice (#238). */
     val manualBackupParts: Set<BackupPart> = BackupPart.DEFAULT,
+    // Setup presets (bydmate_setup_*.json)
+    val presetStatus: String? = null,
+    val presetInProgress: Boolean = false,
+    val savedPresetFile: File? = null,
+    val presetCandidates: List<File>? = null,
+    val presetPickError: String? = null,
+    val presetPreview: SetupPreview? = null,
+    val presetApplyEpoch: Int = 0,
     // Automatic backup (#237)
     val autoBackupPeriod: AutoBackupPeriod = AutoBackupPeriod.OFF,
     val autoBackupParts: Set<BackupPart> = BackupPart.DEFAULT,
@@ -239,21 +259,22 @@ data class SettingsUiState(
     val ttsDownloadFailed: Set<String> = emptySet(),
     val ttsRate: Float = 1.0f,
     val ttsLiveliness: Int = 33,
-    // Wave N: online TTS source ("offline" or a backend id: "gemini"/"minimax")
+    // Wave N: online TTS source ("offline" or a backend id: "gemini"/"seed"/"minimax")
     val ttsSource: String = TtsRouter.OFFLINE,
+    /** Selected voice id keyed by [OnlineVoiceCatalog.prefKey] for Gemini and Seed x male/female. */
+    val onlineVoiceSelection: Map<String, String> = emptyMap(),
     val minimaxProvider: String = "official",
     /** Never expose the raw MiniMax key in state -- only whether one is saved. */
     val minimaxKeySet: Boolean = false,
-    // GigaAM v3 ASR settings (free-form Russian speech recognition, offline)
-    val gigaAmModelReady: Boolean = false,
-    val gigaAmDownloadProgress: Int = -1,   // -1 = idle, 0..100 = in progress
-    /** Which stage [gigaAmDownloadProgress] is currently in; null while idle. The unpack
-     *  stage pulls nothing over the network and takes minutes on a DiLink 3, so the UI
-     *  labels it separately instead of leaving a frozen "Downloading" bar. */
-    val gigaAmDownloadPhase: GigaAmModelManager.Phase? = null,
-    val gigaAmDownloadFailed: Boolean = false,
-    /** Non-null when the failure was the storage precheck rather than the network. */
-    val gigaAmSpaceShortfall: SpaceShortfall? = null,
+    // GigaAM ASR and shared silero VAD download state
+    val vadReady: Boolean = false,
+    val vadDownloadProgress: Int = -1,
+    val vadDownloadFailed: Boolean = false,
+    val asrReady: Set<String> = emptySet(),
+    val asrDownloadProgress: Map<String, Int> = emptyMap(),
+    val asrDownloadPhase: Map<String, GigaAmModelManager.Phase> = emptyMap(),
+    val asrDownloadFailed: Set<String> = emptySet(),
+    val asrSpaceShortfall: Map<String, SpaceShortfall> = emptyMap(),
     /** When true, the native BYD voice assistant is disabled (pm disable-user). */
     val disableNativeAssistant: Boolean = false,
     /** The warning shown before [disableNativeAssistant] is switched on. */
@@ -262,16 +283,21 @@ data class SettingsUiState(
     val agentEnabled: Boolean = false,
     val modelTestResult: String? = null,
     val modelTestRunning: Boolean = false,
-    // Agent identity: display/wake name + persona (spoken-reply style) + gender ("m"/"f")
+    // Agent identity: display/wake name + persona (spoken-reply style) + gender ("m"/"f") + voice language
     val agentName: String = "",
     val agentPersona: String = AgentPersona.NAVIGATOR.id,
+    val seasonalPersonasUnlocked: Boolean = false,
     val agentGender: String = "m",
+    val voiceLanguage: String = VoiceLanguage.RU.code,
     /** #190: which map app the navigate action opens — "yandex" (default) or "dgis". */
     val routeNavigator: String = com.bydmate.app.data.automation.RouteNavigatorUris.YANDEX,
     /** Long-term facts the agent remembered about the driver (DriverMemory). */
     val agentMemoryFacts: List<String> = emptyList(),
-    // Wave J: multi-provider LLM connections (OpenRouter / z.ai / custom)
-    val zaiApiKey: String = "",
+    val agentMemorySlots: Map<com.bydmate.app.agent.DriverMemory.Slot, String> = emptyMap(),
+    val agentMemoryEntries: List<com.bydmate.app.agent.DriverMemory.FactEntry> = emptyList(),
+    // Multi-provider LLM connections (OpenRouter / Google / custom)
+    val googleApiKey: String = "",
+    val googleModel: String = "",
     val customName: String = "",
     val customBaseUrl: String = "",
     val customApiKey: String = "",
@@ -282,22 +308,27 @@ data class SettingsUiState(
     val fallbackConn: String = "",
     val connTestRunning: String? = null,
     val connTestResults: Map<String, String> = emptyMap(),
+    val connChecks: Map<String, CheckStatus> = emptyMap(),
     // Wave O T11: custom connection model list
     val customModelList: List<String> = emptyList(),
     val customModelsError: String? = null,
     val showCustomModelPicker: Boolean = false,
     val customModelsLoading: Boolean = false,
+    /** True once [SettingsViewModel.loadSettings] has applied the initial snapshot from storage. */
+    val loaded: Boolean = false,
 
 ) {
     val openRouterConfigured: Boolean get() = openRouterApiKey.isNotBlank() && openRouterModel.isNotBlank()
-    val zaiConfigured: Boolean get() = zaiApiKey.isNotBlank()
+    val googleConfigured: Boolean get() = googleApiKey.isNotBlank()
     val customConfigured: Boolean get() =
         customBaseUrl.isNotBlank() && customApiKey.isNotBlank() && customModel.isNotBlank()
-    val agentConnConfigured: Boolean get() = when (primaryConn.ifBlank { "openrouter" }) {
-        "zai" -> zaiConfigured
-        "custom" -> customConfigured
+    val agentConnConfigured: Boolean get() = when (primaryConn.ifBlank { LlmConnectionResolver.ID_OPENROUTER }) {
+        LlmConnectionResolver.ID_GOOGLE -> googleConfigured
+        LlmConnectionResolver.ID_CUSTOM -> customConfigured
         else -> openRouterConfigured
     }
+    /** Online-only voice languages depend on cloud recognition and the agent, so the agent stays on. */
+    val agentLocked: Boolean get() = !VoiceLanguage.fromCode(voiceLanguage).offline
     /** The saved log can go to the user's own bot: a finished recording, none running, a bot bound, not already sent (#324, #417). */
     val canSendLogToTelegram: Boolean get() = lastLogPath != null && !isRecordingLogs && tgBackupBinding != null && !lastLogSent
     /** No bot bound: the saved log goes through the system share sheet instead (#380). */
@@ -315,11 +346,10 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     private val insightsManager: InsightsManager,
     private val localePreferences: LocalePreferences,
     private val backupManager: BackupManager,
-    private val ttsModelManager: TtsModelManager,
-    private val ruStressMarker: RuStressMarker,
-    private val gigaAmModelManager: GigaAmModelManager,
+    private val voiceModelDownloads: VoiceModelDownloads,
     private val continuousAsr: ContinuousAsr,
     private val ttsEngine: TtsEngine,
+    private val voiceSamples: VoiceSamples,
     private val seatChannelStore: SeatChannelStore,
     private val helperClient: com.bydmate.app.data.vehicle.HelperClient,
     private val helperBootstrap: com.bydmate.app.data.vehicle.HelperBootstrap,
@@ -341,7 +371,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     private val appStrings: AppStrings,
     private val logTelegramSender: com.bydmate.app.diagnostics.LogTelegramSender,
     private val vehicleKindMonitor: com.bydmate.app.data.nativestack.VehicleKindMonitor,
-) : ViewModel() {
+    private val llmConnectionCheck: LlmConnectionCheck,
+) : ViewModel(), AssistantSettingsPort {
 
     /** ADB control-channel verdict for the line under the ADB-restore toggle. */
     val adbVerdict: StateFlow<com.bydmate.app.data.autoservice.AdbVerdict?> = adbVerdictMonitor.verdict
@@ -401,6 +432,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         autoCheckUpdates = UpdateChecker.isAutoCheckEnabled(appContext)
     ))
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    override val settings: StateFlow<SettingsUiState> = uiState
 
     // Tracks the in-flight update download so "Close" can cancel it (issue #23).
     private var downloadJob: Job? = null
@@ -411,11 +443,37 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
 
     init {
         loadSettings()
+        observeVoiceModelDownloads()
         observeAutoBackup()
         loadTariffPeriods()
         observeLogRecorder()
         observeLogSender()
         refreshFidRecorder()
+    }
+
+    /** Mirrors the app-wide model download state so progress survives closing Settings. */
+    private fun observeVoiceModelDownloads() {
+        viewModelScope.launch {
+            voiceModelDownloads.state.collect { downloads ->
+                _uiState.update {
+                    it.copy(
+                        ttsReadyVoices = downloads.ttsReady,
+                        ttsDownloadProgress = downloads.ttsProgress,
+                        ttsDownloadFailed = downloads.ttsFailed,
+                        vadReady = downloads.vadReady,
+                        vadDownloadProgress = downloads.vadProgress,
+                        vadDownloadFailed = downloads.vadFailure != null,
+                        asrReady = downloads.asrReady,
+                        asrDownloadProgress = downloads.asrProgress,
+                        asrDownloadPhase = downloads.asrPhase,
+                        asrDownloadFailed = downloads.asrFailure.keys,
+                        asrSpaceShortfall = downloads.asrFailure.mapNotNull { (id, err) ->
+                            SpaceShortfall.from(err)?.let { s -> id to s }
+                        }.toMap(),
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -458,10 +516,13 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         }
     }
 
+    private var loadSettingsJob: Job? = null
+
     /** Load all settings from the repository on init. */
     private fun loadSettings() {
-        viewModelScope.launch {
-            val capacity = settingsRepository.getString(
+        loadSettingsJob = viewModelScope.launch {
+            try {
+                val capacity = settingsRepository.getString(
                 SettingsRepository.KEY_BATTERY_CAPACITY,
                 SettingsRepository.DEFAULT_BATTERY_CAPACITY
             )
@@ -497,20 +558,13 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
             // Read boot log from SharedPreferences
             val bootInfo = readBootInfo()
 
-            // AI settings
-            val apiKey = settingsRepository.getString(SettingsRepository.KEY_OPENROUTER_API_KEY, "")
-            val modelId = settingsRepository.getString(SettingsRepository.KEY_OPENROUTER_MODEL, "")
-            val exaApiKey = settingsRepository.getString(SettingsRepository.KEY_EXA_API_KEY, "")
-
             // Smart Home settings
             val aliceEndpoint = settingsRepository.getString(SettingsRepository.KEY_ALICE_ENDPOINT, "")
             val aliceApiKey = settingsRepository.getString(SettingsRepository.KEY_ALICE_API_KEY, "")
             val aliceEnabled = settingsRepository.getString(SettingsRepository.KEY_ALICE_ENABLED, "false") == "true"
 
             val abrpEnabled = settingsRepository.getString(SettingsRepository.KEY_ABRP_ENABLED, "false") == "true"
-            val abrpApiKey = settingsRepository.getString(SettingsRepository.KEY_ABRP_API_KEY, "")
             val abrpUserToken = settingsRepository.getString(SettingsRepository.KEY_ABRP_USER_TOKEN, "")
-            val abrpCarModel = settingsRepository.getString(SettingsRepository.KEY_ABRP_CAR_MODEL, "")
             val abrpSendLocation = settingsRepository.getString(SettingsRepository.KEY_ABRP_SEND_LOCATION, "false") == "true"
 
             val webhookEnabled = settingsRepository.getString(SettingsRepository.KEY_WEBHOOK_ENABLED, "false") == "true"
@@ -542,8 +596,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                 appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
                     .getString("tts_voice", TtsModelManager.DEFAULT_VOICE_ID) ?: TtsModelManager.DEFAULT_VOICE_ID,
             ).id
-            val ttsReadyVoices = TtsVoiceCatalog.ALL.filter { ttsModelManager.isReady(it) }
-                .map { it.id }.toSet()
+            // Re-read on-disk readiness: a model can be removed outside the holder (e.g. AsrGuardRecovery).
+            voiceModelDownloads.refresh()
             val ttsRate = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
                 .getFloat("tts_rate", 1.0f)
             val ttsLiveliness = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
@@ -557,32 +611,34 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                 voicePrefsForTts.edit().putString("tts_source", TtsRouter.OFFLINE).apply()
                 TtsRouter.OFFLINE
             } else rawTtsSource
+            val onlineVoiceSelection = buildMap {
+                for (source in OnlineVoiceCatalog.SELECTABLE_SOURCES) {
+                    for (gender in TtsGender.entries) {
+                        val key = OnlineVoiceCatalog.prefKey(source, gender)
+                        val stored = voicePrefsForTts.getString(key, null)
+                        put(key, OnlineVoiceCatalog.resolve(source, gender, stored).id)
+                    }
+                }
+            }
             val minimaxProvider = settingsRepository.getString(SettingsRepository.KEY_MINIMAX_TTS_PROVIDER, "official")
-            val minimaxKeySet = settingsRepository.getString(SettingsRepository.KEY_MINIMAX_TTS_KEY, "").isNotBlank()
-
-            val gigaAmReady = gigaAmModelManager.isReady()
 
             val agentEnabled = settingsRepository.isAgentEnabled()
             val agentName = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
                 .getString("agent_name", "") ?: ""
             val agentPersona = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
                 .getString("agent_persona", null) ?: AgentPersona.NAVIGATOR.id
+            val seasonalPersonasUnlocked = com.bydmate.app.voice.SeasonalPersonaUnlock.isUnlocked(appContext)
             val agentGender = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
                 .getString("agent_gender", "m") ?: "m"
+            val voiceLanguage = VoiceLanguage.fromCode(
+                voicePrefsForTts.getString(VoiceLanguage.PREF_KEY, null),
+            ).code
             val routeNavigator = com.bydmate.app.data.automation.RouteNavigatorUris.normalize(
                 appContext.getSharedPreferences(
                     com.bydmate.app.data.automation.RouteNavigatorUris.PREFS_NAME, Context.MODE_PRIVATE
                 ).getString(com.bydmate.app.data.automation.RouteNavigatorUris.KEY_ROUTE_NAVIGATOR, null))
 
-            // Wave J: multi-provider LLM connections
-            val zaiApiKey = settingsRepository.getString(SettingsRepository.KEY_ZAI_API_KEY, "")
-            val customName = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_NAME, "")
-            val customBaseUrl = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_BASE_URL, "")
-            val customApiKey = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_API_KEY, "")
-            val customModel = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_MODEL, "")
-            val customExtraJson = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_EXTRA_JSON, "")
-            val primaryConn = settingsRepository.getString(SettingsRepository.KEY_AGENT_PRIMARY_CONN, "openrouter")
-            val fallbackConn = settingsRepository.getString(SettingsRepository.KEY_AGENT_FALLBACK_CONN, "")
+            val connections = readConnectionSettings()
 
             _uiState.update {
                 it.copy(
@@ -599,17 +655,11 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                     rangeCalcMethod = rangeCalcMethod,
                     manualRangeTable = manualRangeTable,
                     lastBootInfo = bootInfo,
-                    openRouterApiKey = apiKey,
-                    openRouterModel = modelId,
-                    exaApiKey = exaApiKey,
-                    openRouterModelName = modelId.substringAfterLast("/").substringBefore(":"),
                     aliceEndpoint = aliceEndpoint,
                     aliceApiKey = aliceApiKey,
                     aliceEnabled = aliceEnabled,
                     abrpTelemetryEnabled = abrpEnabled,
-                    abrpApiKey = abrpApiKey,
                     abrpUserToken = abrpUserToken,
-                    abrpCarModel = abrpCarModel,
                     abrpSendLocation = abrpSendLocation,
                     webhookEnabled = webhookEnabled,
                     webhookUrl = webhookUrl,
@@ -622,29 +672,140 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                     closeAfterCommand = closeAfterCommand,
                     ttsEnabled = ttsEnabled,
                     ttsVoice = ttsVoice,
-                    ttsReadyVoices = ttsReadyVoices,
                     ttsRate = ttsRate,
                     ttsLiveliness = ttsLiveliness,
                     ttsSource = ttsSource,
+                    onlineVoiceSelection = onlineVoiceSelection,
                     minimaxProvider = minimaxProvider,
-                    minimaxKeySet = minimaxKeySet,
-                    gigaAmModelReady = gigaAmReady,
                     agentEnabled = agentEnabled,
                     agentName = agentName,
                     agentPersona = agentPersona,
+                    seasonalPersonasUnlocked = seasonalPersonasUnlocked,
                     agentGender = agentGender,
+                    voiceLanguage = voiceLanguage,
                     routeNavigator = routeNavigator,
                     agentMemoryFacts = driverMemory.facts(),
-                    zaiApiKey = zaiApiKey,
-                    customName = customName,
-                    customBaseUrl = customBaseUrl,
-                    customApiKey = customApiKey,
-                    customModel = customModel,
-                    customExtraJson = customExtraJson,
-                    primaryConn = primaryConn,
-                    fallbackConn = fallbackConn,
+                    agentMemorySlots = driverMemory.slots(),
+                    agentMemoryEntries = driverMemory.entries(),
+                    loaded = true,
+                ).withConnections(connections)
+            }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SettingsViewModel", "loadSettings failed: ${e.message}")
+            }
+        }
+    }
+
+    private data class ConnectionSettingsSnapshot(
+        val openRouterApiKey: String,
+        val openRouterModel: String,
+        val openRouterModelName: String,
+        val exaApiKey: String,
+        val minimaxKeySet: Boolean,
+        val googleApiKey: String,
+        val googleModel: String,
+        val customName: String,
+        val customBaseUrl: String,
+        val customApiKey: String,
+        val customModel: String,
+        val customExtraJson: String,
+        val primaryConn: String,
+        val fallbackConn: String,
+        val connChecks: Map<String, CheckStatus>,
+    )
+
+    private suspend fun readConnectionChecks(): Map<String, CheckStatus> = mapOf(
+        LlmConnectionResolver.ID_OPENROUTER to llmConnectionCheck.status(LlmConnectionResolver.ID_OPENROUTER),
+        LlmConnectionResolver.ID_GOOGLE to llmConnectionCheck.status(LlmConnectionResolver.ID_GOOGLE),
+        LlmConnectionResolver.ID_CUSTOM to llmConnectionCheck.status(LlmConnectionResolver.ID_CUSTOM),
+    )
+
+    private suspend fun readConnectionSettings(): ConnectionSettingsSnapshot {
+        val openRouterApiKey = settingsRepository.getString(SettingsRepository.KEY_OPENROUTER_API_KEY, "")
+        val openRouterModel = settingsRepository.getString(SettingsRepository.KEY_OPENROUTER_MODEL, "")
+        val exaApiKey = settingsRepository.getString(SettingsRepository.KEY_EXA_API_KEY, "")
+        val minimaxKeySet = settingsRepository.getString(SettingsRepository.KEY_MINIMAX_TTS_KEY, "").isNotBlank()
+        val googleApiKey = settingsRepository.getString(SettingsRepository.KEY_GOOGLE_API_KEY, "")
+        val googleModel = settingsRepository.getString(SettingsRepository.KEY_GOOGLE_MODEL, "")
+        val customName = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_NAME, "")
+        val customBaseUrl = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_BASE_URL, "")
+        val customApiKey = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_API_KEY, "")
+        val customModel = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_MODEL, "")
+        val customExtraJson = settingsRepository.getString(SettingsRepository.KEY_CUSTOM_EXTRA_JSON, "")
+        val primaryConn = settingsRepository.getString(SettingsRepository.KEY_AGENT_PRIMARY_CONN, "openrouter")
+        val fallbackConn = settingsRepository.getString(SettingsRepository.KEY_AGENT_FALLBACK_CONN, "")
+        val connChecks = readConnectionChecks()
+        return ConnectionSettingsSnapshot(
+            openRouterApiKey = openRouterApiKey,
+            openRouterModel = openRouterModel,
+            openRouterModelName = openRouterModel.substringAfterLast("/").substringBefore(":"),
+            exaApiKey = exaApiKey,
+            minimaxKeySet = minimaxKeySet,
+            googleApiKey = googleApiKey,
+            googleModel = googleModel,
+            customName = customName,
+            customBaseUrl = customBaseUrl,
+            customApiKey = customApiKey,
+            customModel = customModel,
+            customExtraJson = customExtraJson,
+            primaryConn = primaryConn,
+            fallbackConn = fallbackConn,
+            connChecks = connChecks,
+        )
+    }
+
+    private fun SettingsUiState.withConnections(c: ConnectionSettingsSnapshot): SettingsUiState = copy(
+        openRouterApiKey = c.openRouterApiKey,
+        openRouterModel = c.openRouterModel,
+        openRouterModelName = c.openRouterModelName,
+        exaApiKey = c.exaApiKey,
+        minimaxKeySet = c.minimaxKeySet,
+        googleApiKey = c.googleApiKey,
+        googleModel = c.googleModel,
+        customName = c.customName,
+        customBaseUrl = c.customBaseUrl,
+        customApiKey = c.customApiKey,
+        customModel = c.customModel,
+        customExtraJson = c.customExtraJson,
+        primaryConn = c.primaryConn,
+        fallbackConn = c.fallbackConn,
+        connChecks = c.connChecks,
+    )
+
+    /** Re-reads connection keys and models written outside this ViewModel (e.g. by [com.bydmate.app.keypage.KeyIntake]). */
+    override fun reloadConnections() {
+        viewModelScope.launch {
+            val connections = readConnectionSettings()
+            _uiState.update { it.withConnections(connections).copy(connTestResults = emptyMap()) }
+        }
+    }
+
+    /** Re-reads Telegram/ABRP/Webhook values written outside this ViewModel (e.g. via QR [com.bydmate.app.keypage.KeyIntake]). */
+    fun reloadIntegrationTokens() {
+        viewModelScope.launch {
+            val tgConfig = settingsRepository.getTgBackupConfig()
+            val tgBinding = if (tgConfig.configured) TgBackupBinding(tgConfig.botName, tgConfig.chatName) else null
+            val abrpToken = settingsRepository.getString(SettingsRepository.KEY_ABRP_USER_TOKEN, "")
+            val webhookUrl = settingsRepository.getString(SettingsRepository.KEY_WEBHOOK_URL, "")
+            _uiState.update {
+                it.copy(
+                    tgBackupToken = tgConfig.token,
+                    tgBackupBinding = tgBinding,
+                    abrpUserToken = abrpToken,
+                    webhookUrl = webhookUrl,
                 )
             }
+        }
+    }
+
+    /** Re-reads stored connections and promotes [id] to primary in one ordered operation. */
+    fun reloadConnectionsAndSelectPrimary(id: String) {
+        viewModelScope.launch {
+            settingsRepository.setString(SettingsRepository.KEY_AGENT_PRIMARY_CONN, id)
+            val connections = readConnectionSettings()
+            _uiState.update { it.withConnections(connections).copy(connTestResults = emptyMap()) }
         }
     }
 
@@ -817,11 +978,21 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
 
     /** Save currency preference. */
     fun saveCurrency(code: String) {
-        val currency = SettingsRepository.CURRENCIES.find { it.code == code }
-            ?: SettingsRepository.CURRENCIES.first()
+        val currency = SettingsRepository.resolveCurrency(code)
         _uiState.update { it.copy(currency = currency.code, currencySymbol = currency.symbol) }
         viewModelScope.launch {
             settingsRepository.setString(SettingsRepository.KEY_CURRENCY, code)
+        }
+    }
+
+    /** Save a user-defined currency symbol (trimmed and capped by [SettingsRepository.setCustomCurrency]). */
+    fun saveCustomCurrency(text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            if (settingsRepository.setCustomCurrency(text)) {
+                val currency = settingsRepository.getCurrency()
+                _uiState.update { it.copy(currency = currency.code, currencySymbol = currency.symbol) }
+            }
         }
     }
 
@@ -879,22 +1050,58 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         }
     }
 
-    // Wave J: multi-provider LLM connections (OpenRouter / z.ai / custom)
+    // Multi-provider LLM connections (OpenRouter / Google / custom)
 
-    fun saveZaiApiKey(value: String) = saveConnField(value, SettingsRepository.KEY_ZAI_API_KEY) { s, v -> s.copy(zaiApiKey = v) }
     fun saveCustomName(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_NAME) { s, v -> s.copy(customName = v) }
-    fun saveCustomBaseUrl(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_BASE_URL) { s, v -> s.copy(customBaseUrl = v, customModelList = emptyList(), customModelsError = null) }
-    fun saveCustomApiKey(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_API_KEY) { s, v -> s.copy(customApiKey = v) }
-    fun saveCustomModel(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_MODEL) { s, v -> s.copy(customModel = v) }
+    fun saveCustomBaseUrl(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_BASE_URL, LlmConnectionResolver.ID_CUSTOM) { s, v -> s.copy(customBaseUrl = v, customModelList = emptyList(), customModelsError = null) }
+    fun saveCustomApiKey(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_API_KEY, LlmConnectionResolver.ID_CUSTOM) { s, v -> s.copy(customApiKey = v) }
+    fun saveCustomModel(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_MODEL, LlmConnectionResolver.ID_CUSTOM) { s, v -> s.copy(customModel = v) }
     fun saveCustomExtraJson(value: String) = saveConnField(value, SettingsRepository.KEY_CUSTOM_EXTRA_JSON) { s, v -> s.copy(customExtraJson = v) }
 
     private fun saveConnField(
         value: String,
         key: String,
+        invalidateConnId: String? = null,
         update: (SettingsUiState, String) -> SettingsUiState,
     ) {
-        _uiState.update { update(it, value) }
-        viewModelScope.launch { settingsRepository.setString(key, value.trim()) }
+        _uiState.update { state ->
+            val next = update(state, value)
+            if (invalidateConnId != null) next.copy(connTestResults = next.connTestResults - invalidateConnId)
+            else next
+        }
+        viewModelScope.launch {
+            settingsRepository.setString(key, value.trim())
+            if (invalidateConnId != null) {
+                val status = llmConnectionCheck.status(invalidateConnId)
+                _uiState.update { it.copy(connChecks = it.connChecks + (invalidateConnId to status)) }
+            }
+        }
+    }
+
+    /** Clears the stored API key for OpenRouter or Google while preserving its chosen model. */
+    fun deleteConnKey(id: String) {
+        when (id) {
+            LlmConnectionResolver.ID_OPENROUTER -> {
+                _uiState.update {
+                    it.copy(openRouterApiKey = "", connTestResults = it.connTestResults - id)
+                }
+                viewModelScope.launch {
+                    settingsRepository.setString(SettingsRepository.KEY_OPENROUTER_API_KEY, "")
+                    val status = llmConnectionCheck.status(id)
+                    _uiState.update { it.copy(connChecks = it.connChecks + (id to status)) }
+                }
+            }
+            LlmConnectionResolver.ID_GOOGLE -> {
+                _uiState.update {
+                    it.copy(googleApiKey = "", connTestResults = it.connTestResults - id)
+                }
+                viewModelScope.launch {
+                    settingsRepository.setString(SettingsRepository.KEY_GOOGLE_API_KEY, "")
+                    val status = llmConnectionCheck.status(id)
+                    _uiState.update { it.copy(connChecks = it.connChecks + (id to status)) }
+                }
+            }
+        }
     }
 
     fun applyCustomPreset(name: String, baseUrl: String, model: String) {
@@ -903,7 +1110,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         saveCustomModel(model)
     }
 
-    fun selectPrimaryConn(id: String) {
+    override fun selectPrimaryConn(id: String) {
         _uiState.update { it.copy(primaryConn = id) }
         viewModelScope.launch { settingsRepository.setString(SettingsRepository.KEY_AGENT_PRIMARY_CONN, id) }
     }
@@ -922,23 +1129,26 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         if (_uiState.value.connTestRunning != null) return
         _uiState.update { it.copy(connTestRunning = connId) }
         viewModelScope.launch {
-            val conn = runCatching { llmConnectionResolver.get(connId) }.getOrNull()
-            val text = if (conn == null) {
-                appStrings.get(R.string.settings_conn_not_configured)
-            } else {
-                val start = SystemClock.elapsedRealtime()
-                val messages = JSONArray().put(
-                    JSONObject().put("role", "user").put("content", "Ответь одним словом: готов")
-                )
-                val result = openRouterClient.chatRaw(conn.baseUrl, conn.apiKey, conn.model, messages, null)
-                val elapsedSec = (SystemClock.elapsedRealtime() - start) / 1000.0
-                result.fold(
-                    onSuccess = { appStrings.get(R.string.settings_conn_check_ok, elapsedSec) },
-                    onFailure = { networkErrorMessage(it) },
-                )
-            }
+            val start = SystemClock.elapsedRealtime()
+            val result = llmConnectionCheck.check(connId)
+            val status = llmConnectionCheck.status(connId)
+            val elapsedSec = (SystemClock.elapsedRealtime() - start) / 1000.0
+            val text = result.fold(
+                onSuccess = { appStrings.get(R.string.settings_conn_check_ok, elapsedSec) },
+                onFailure = { err ->
+                    if (err is LlmConnectionCheck.NotConfiguredException) {
+                        appStrings.get(R.string.settings_conn_not_configured)
+                    } else {
+                        networkErrorMessage(err)
+                    }
+                },
+            )
             _uiState.update {
-                it.copy(connTestRunning = null, connTestResults = it.connTestResults + (connId to text))
+                it.copy(
+                    connTestRunning = null,
+                    connTestResults = it.connTestResults + (connId to text),
+                    connChecks = it.connChecks + (connId to status),
+                )
             }
         }
     }
@@ -987,13 +1197,19 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     }
 
     fun selectModel(model: OpenRouterModel) {
-        _uiState.update { it.copy(
-            openRouterModel = model.id,
-            openRouterModelName = model.name,
-            showModelPicker = false
-        ) }
+        val connId = LlmConnectionResolver.ID_OPENROUTER
+        _uiState.update {
+            it.copy(
+                openRouterModel = model.id,
+                openRouterModelName = model.name,
+                showModelPicker = false,
+                connTestResults = it.connTestResults - connId,
+            )
+        }
         viewModelScope.launch {
             settingsRepository.setString(SettingsRepository.KEY_OPENROUTER_MODEL, model.id)
+            val status = llmConnectionCheck.status(connId)
+            _uiState.update { it.copy(connChecks = it.connChecks + (connId to status)) }
         }
     }
 
@@ -1085,9 +1301,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     fun saveAbrpSettings() {
         val state = _uiState.value
         viewModelScope.launch {
-            settingsRepository.setString(SettingsRepository.KEY_ABRP_API_KEY, state.abrpApiKey.trim())
             settingsRepository.setString(SettingsRepository.KEY_ABRP_USER_TOKEN, state.abrpUserToken.trim())
-            settingsRepository.setString(SettingsRepository.KEY_ABRP_CAR_MODEL, state.abrpCarModel.trim())
             val enabled = state.abrpTelemetryEnabled && state.abrpUserToken.isNotBlank()
             settingsRepository.setString(SettingsRepository.KEY_ABRP_ENABLED, enabled.toString())
             _uiState.update {
@@ -1196,7 +1410,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
      * Room (SettingsRepository) is the primary store; the prefs file is a mirror
      * required because AccessibilityServices cannot query Room on a background thread.
      */
-    fun setVoiceEnabled(enabled: Boolean) {
+    override fun setVoiceEnabled(enabled: Boolean) {
         _uiState.update { it.copy(voiceEnabled = enabled) }
         viewModelScope.launch {
             settingsRepository.setVoiceEnabled(enabled)
@@ -1277,7 +1491,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
      * and mirrors into SharedPreferences("voice") under the same key, same pattern
      * as setVoiceEnabled, so VoiceGate.ttsEnabled() can read it without querying Room.
      */
-    fun setTtsEnabled(enabled: Boolean) {
+    override fun setTtsEnabled(enabled: Boolean) {
         _uiState.update { it.copy(ttsEnabled = enabled) }
         viewModelScope.launch {
             settingsRepository.setTtsEnabled(enabled)
@@ -1300,61 +1514,26 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         ttsEngine.reload()
     }
 
-    private val ttsDownloadJobs = mutableMapOf<String, Job>()
+    /**
+     * Settings voice picker action: selects [voiceId] and switches to offline TTS if already
+     * downloaded; otherwise starts downloading it while keeping the current active voice.
+     */
+    fun chooseOfflineVoice(voiceId: String) {
+        if (voiceId in _uiState.value.ttsReadyVoices) {
+            setTtsVoice(voiceId)
+            setTtsSource(TtsRouter.OFFLINE)
+        } else {
+            downloadTtsVoice(voiceId)
+        }
+    }
 
     /** Downloads the model for [voiceId]. Voices sharing a modelDirId (artem/alena) become
      *  ready together, since they share the same on-disk download. */
-    fun downloadTtsVoice(voiceId: String) {
-        if (_uiState.value.ttsDownloadProgress.containsKey(voiceId)) return   // already downloading
-        val voice = TtsVoiceCatalog.byId(voiceId)
-        val siblingIds = TtsVoiceCatalog.ALL.filter { it.modelDirId == voice.modelDirId }.map { it.id }.toSet()
-        ttsDownloadJobs[voiceId] = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    ttsDownloadProgress = it.ttsDownloadProgress + (voiceId to 0),
-                    ttsDownloadFailed = it.ttsDownloadFailed - voiceId,
-                )
-            }
-            val result = ttsModelManager.download(voice) { pct ->
-                // A late delivery after deleteTtsVoice() removed this voice's progress
-                // entry (idle) must not resurrect an in-progress state.
-                _uiState.update {
-                    if (!it.ttsDownloadProgress.containsKey(voiceId)) it
-                    else it.copy(ttsDownloadProgress = it.ttsDownloadProgress + (voiceId to pct))
-                }
-            }
-            if (result.isSuccess && ttsModelManager.ensureStressDict(voice)) {
-                ruStressMarker.preload()
-            }
-            val ready = ttsModelManager.isReady(voice)
-            _uiState.update {
-                it.copy(
-                    ttsDownloadProgress = it.ttsDownloadProgress - voiceId,
-                    ttsReadyVoices = if (ready) it.ttsReadyVoices + siblingIds else it.ttsReadyVoices - siblingIds,
-                    ttsDownloadFailed = if (result.isFailure) it.ttsDownloadFailed + voiceId else it.ttsDownloadFailed - voiceId,
-                )
-            }
-            ttsDownloadJobs.remove(voiceId)
-        }
-    }
+    fun downloadTtsVoice(voiceId: String) = voiceModelDownloads.downloadTts(voiceId)
 
     /** Deletes the on-disk model for [voiceId]. Clears readiness for every voice sharing
      *  its modelDirId (artem/alena), since the delete removes their shared download. */
-    fun deleteTtsVoice(voiceId: String) {
-        ttsDownloadJobs.remove(voiceId)?.cancel()
-        val voice = TtsVoiceCatalog.byId(voiceId)
-        val siblingIds = TtsVoiceCatalog.ALL.filter { it.modelDirId == voice.modelDirId }.map { it.id }.toSet()
-        _uiState.update {
-            it.copy(
-                ttsReadyVoices = it.ttsReadyVoices - siblingIds,
-                ttsDownloadProgress = it.ttsDownloadProgress - voiceId,
-                ttsDownloadFailed = it.ttsDownloadFailed - voiceId,
-            )
-        }
-        // Suspend delete: serialized against download's commit section inside
-        // the manager, so a cancelled download can't recreate the dir after us.
-        viewModelScope.launch { ttsModelManager.delete(voice.modelDirId) }
-    }
+    fun deleteTtsVoice(voiceId: String) = voiceModelDownloads.deleteTts(voiceId)
 
     /** Speed slider (0.7-1.4). Reloads the engine so the new rate takes effect immediately. */
     fun setTtsRate(rate: Float) {
@@ -1374,18 +1553,107 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     }
 
     /** Reloads the engine against the current voice/rate/liveliness and speaks a sample
-     *  line through the LOCAL offline engine, so the preview always demonstrates the piper
+     *  line through the LOCAL offline engine, so the preview always demonstrates the local
      *  voice regardless of which online source is currently selected. */
     fun previewVoice() {
+        val language = VoiceLanguage.fromCode(_uiState.value.voiceLanguage)
+        val text = if (language == VoiceLanguage.RU) PREVIEW_VOICE_TEXT else language.previewPhrase
         ttsEngine.reload()
-        ttsEngine.speakOffline(PREVIEW_VOICE_TEXT)
+        ttsEngine.speakOffline(text)
     }
 
-    // --- Wave N: online TTS source (Gemini via OpenRouter, MiniMax) ---
+    /**
+     * Plays the recorded sample for the offline voice [voiceId]. When the voice is already
+     * downloaded, selects it and switches TTS to offline; otherwise plays the sample only without
+     * changing preferences or starting a download.
+     */
+    fun listenOfflineVoice(voiceId: String) {
+        if (voiceId in _uiState.value.ttsReadyVoices) {
+            setTtsVoice(voiceId)
+            setTtsSource(TtsRouter.OFFLINE)
+        }
+        val language = VoiceLanguage.fromCode(_uiState.value.voiceLanguage)
+        voiceSamples.play(TtsRouter.OFFLINE, voiceId, language)
+    }
+
+    /**
+     * Selects a specific online voice ([voiceId]) for [source] (Gemini or Seed), persists it under
+     * the voice's own gender key in SharedPreferences("voice"), and activates [source] as tts_source.
+     */
+    fun selectOnlineVoice(source: String, voiceId: String) {
+        val voice = OnlineVoiceCatalog.findById(source, voiceId)
+        if (voice == null) {
+            Log.w("SettingsViewModel", "selectOnlineVoice: unknown voice id=$voiceId for source=$source")
+            return
+        }
+        val key = OnlineVoiceCatalog.prefKey(source, voice.gender)
+        appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
+            .edit().putString(key, voice.id).apply()
+        _uiState.update { it.copy(onlineVoiceSelection = it.onlineVoiceSelection + (key to voice.id)) }
+        setTtsSource(source)
+        Log.d("SettingsViewModel", "selectOnlineVoice: source=$source gender=${voice.gender} id=${voice.id}")
+    }
+
+    /**
+     * Selects an online TTS source (and optional [voiceId]) and plays its preview if accepted:
+     * for Russian, Gemini and Seed play packaged samples while MiniMax synthesizes live;
+     * for other languages, supported sources synthesize [VoiceLanguage.previewPhrase] live
+     * when an OpenRouter key is configured.
+     */
+    fun listenOnlineVoice(source: String, voiceId: String? = null) {
+        val state = _uiState.value
+        val language = VoiceLanguage.fromCode(state.voiceLanguage)
+        if (language == VoiceLanguage.RU) {
+            listenOnlineVoiceRu(source, voiceId)
+            return
+        }
+        if (!OnlineVoiceCatalog.supports(source, language)) return
+        if (source in OnlineVoiceCatalog.SELECTABLE_SOURCES && state.openRouterApiKey.isBlank()) return
+        if (voiceId != null) {
+            val voice = OnlineVoiceCatalog.findById(source, voiceId)
+            if (voice == null || !voice.speaks(language)) {
+                Log.w(TAG, "listenOnlineVoice: unsupported voice id=$voiceId for source=$source lang=${language.code}")
+                return
+            }
+            selectOnlineVoice(source, voiceId)
+        } else {
+            val gender = if (state.agentGender == "f") TtsGender.FEMALE else TtsGender.MALE
+            if (OnlineVoiceCatalog.voices(source, gender, language).isEmpty()) return
+            setTtsSource(source)
+        }
+        if (_uiState.value.ttsSource != source) return
+        ttsEngine.speak(language.previewPhrase)
+    }
+
+    private fun listenOnlineVoiceRu(source: String, voiceId: String?) {
+        if (source == MINIMAX_SOURCE && !_uiState.value.minimaxKeySet) return
+        if (voiceId != null) {
+            if (OnlineVoiceCatalog.findById(source, voiceId) == null) {
+                Log.w(TAG, "listenOnlineVoice: unknown voice id=$voiceId for source=$source")
+                return
+            }
+            selectOnlineVoice(source, voiceId)
+        } else {
+            setTtsSource(source)
+        }
+        if (_uiState.value.ttsSource != source) return
+        if (source in OnlineVoiceCatalog.SELECTABLE_SOURCES) {
+            val targetVoiceId = voiceId ?: run {
+                val gender = if (_uiState.value.agentGender == "f") TtsGender.FEMALE else TtsGender.MALE
+                val stored = _uiState.value.onlineVoiceSelection[OnlineVoiceCatalog.prefKey(source, gender)]
+                OnlineVoiceCatalog.resolve(source, gender, stored).id
+            }
+            voiceSamples.play(source, targetVoiceId, VoiceLanguage.RU)
+        } else {
+            ttsEngine.speak(PREVIEW_VOICE_TEXT)
+        }
+    }
+
+    // --- Wave N: online TTS source (Gemini and Seed via OpenRouter, MiniMax) ---
 
     /**
      * Switches which voice renders agent replies: "offline" (the local voice list) or an
-     * online backend id ("gemini"/"minimax"). Persists into SharedPreferences("voice")
+     * online backend id ("gemini"/"seed"/"minimax"). Persists into SharedPreferences("voice")
      * under "tts_source", the same access pattern as setTtsVoice/setTtsRate -- TtsRouter
      * (VoiceModule.provideTtsEngine) reads it directly with no Room round-trip and no reload,
      * since it re-checks the source on every speak() call. Selecting "minimax" while its key
@@ -1423,67 +1691,30 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         }
     }
 
-    // --- GigaAM v3 ASR (free-form Russian speech recognition, offline) ---
+    // --- GigaAM ASR (offline speech recognition) ---
 
-    private var gigaAmDownloadJob: Job? = null
+    fun downloadAsrModel(spec: AsrModelSpec) = voiceModelDownloads.downloadAsr(spec)
 
-    fun downloadGigaAmModel() {
-        if (_uiState.value.gigaAmDownloadProgress >= 0) return   // already downloading
-        gigaAmDownloadJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    gigaAmDownloadProgress = 0,
-                    gigaAmDownloadPhase = GigaAmModelManager.Phase.DOWNLOAD,
-                    gigaAmDownloadFailed = false,
-                    gigaAmSpaceShortfall = null,
-                )
-            }
-            val result = gigaAmModelManager.download { phase, pct ->
-                // A late delivery after deleteGigaAmModel() reset progress to -1 (idle) must
-                // not resurrect an in-progress state.
-                _uiState.update {
-                    if (it.gigaAmDownloadProgress < 0) it
-                    else it.copy(gigaAmDownloadProgress = pct, gigaAmDownloadPhase = phase)
-                }
-            }
-            _uiState.update {
-                it.copy(
-                    gigaAmDownloadProgress = -1,
-                    gigaAmDownloadPhase = null,
-                    gigaAmModelReady = gigaAmModelManager.isReady(),
-                    gigaAmDownloadFailed = result.isFailure,
-                    gigaAmSpaceShortfall = SpaceShortfall.from(result.exceptionOrNull()),
-                )
-            }
-            // Pre-warm the recognizer right after a successful download so the first PTT
-            // doesn't pay the cold model-load cost (Task 5).
-            if (result.isSuccess) {
-                viewModelScope.launch(Dispatchers.IO) { runCatching { continuousAsr.warmUp() } }
-            }
-            gigaAmDownloadJob = null
-        }
+    fun downloadLanguageAsrModel() {
+        val spec = AsrModelSpec.forLanguage(VoiceLanguage.fromCode(_uiState.value.voiceLanguage)) ?: return
+        voiceModelDownloads.downloadAsr(spec)
     }
 
-    fun deleteGigaAmModel() {
-        gigaAmDownloadJob?.cancel()
-        gigaAmDownloadJob = null
-        _uiState.update {
-            it.copy(
-                gigaAmModelReady = false,
-                gigaAmDownloadProgress = -1,
-                gigaAmDownloadPhase = null,
-                gigaAmDownloadFailed = false,
-                gigaAmSpaceShortfall = null,
-            )
-        }
-        // Suspend delete: serialized against download's commit section inside
-        // the manager, so a cancelled download can't recreate the files after us.
-        viewModelScope.launch { gigaAmModelManager.delete() }
+    fun deleteLanguageAsrModel() {
+        val state = _uiState.value
+        val lang = VoiceLanguage.fromCode(state.voiceLanguage)
+        val spec = AsrModelSpec.runnableForLanguage(lang) { it.id in state.asrReady } ?: return
+        voiceModelDownloads.deleteAsr(spec)
     }
+
+    fun downloadVad() = voiceModelDownloads.downloadVad()
 
     // --- Voice agent (hidden) ---
 
-    fun setAgentEnabled(enabled: Boolean) {
+    override fun setAgentEnabled(enabled: Boolean) {
+        if (!enabled && _uiState.value.agentLocked) return
+        appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
+            .edit().remove(PREF_AGENT_ON_FOR_LANGUAGE).apply()
         _uiState.update { it.copy(agentEnabled = enabled) }
         viewModelScope.launch { settingsRepository.setAgentEnabled(enabled) }
     }
@@ -1510,6 +1741,14 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
             .edit().putString("agent_persona", id).apply()
     }
 
+    /** Re-reads persona and seasonal unlock state when returning to Assistant settings after Year-in-Review. */
+    fun refreshVoicePersonaState() {
+        val voicePrefs = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
+        val persona = voicePrefs.getString("agent_persona", null) ?: AgentPersona.NAVIGATOR.id
+        val unlocked = com.bydmate.app.voice.SeasonalPersonaUnlock.isUnlocked(appContext)
+        _uiState.update { it.copy(agentPersona = persona, seasonalPersonasUnlocked = unlocked) }
+    }
+
     /**
      * Picks the map app the navigate action opens (#190, #200): "yandex" (default), "dgis" or "maps".
      * Persisted in the same SharedPreferences("voice") file as the other agent settings, which
@@ -1526,10 +1765,80 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     }
 
     /**
+     * Switches the voice-assistant language, persists it to SharedPreferences("voice"), and
+     * reconciles the offline voice and TTS source so the active voice can speak the new language.
+     */
+    override fun setVoiceLanguage(code: String) {
+        val agentToPersist = applyVoiceLanguageCore(code)
+        if (agentToPersist != null) {
+            viewModelScope.launch { settingsRepository.setAgentEnabled(agentToPersist) }
+        }
+    }
+
+    private suspend fun applyVoiceLanguageFromPreset(code: String) {
+        val agentToPersist = applyVoiceLanguageCore(code)
+        if (agentToPersist != null) {
+            settingsRepository.setAgentEnabled(agentToPersist)
+        }
+    }
+
+    private fun applyVoiceLanguageCore(code: String): Boolean? {
+        val target = VoiceLanguage.fromCode(code)
+        val previous = VoiceLanguage.fromCode(_uiState.value.voiceLanguage)
+        val prefs = appContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
+        prefs.edit().putString(VoiceLanguage.PREF_KEY, target.code).apply()
+        val turningOnForLanguage = !target.offline && !_uiState.value.agentEnabled
+        val turningOffAfterLanguage = target.offline && prefs.getBoolean(PREF_AGENT_ON_FOR_LANGUAGE, false)
+        if (target == previous) {
+            if (!turningOnForLanguage) return null
+            _uiState.update { it.copy(agentEnabled = true) }
+            prefs.edit().putBoolean(PREF_AGENT_ON_FOR_LANGUAGE, true).apply()
+            return true
+        }
+        _uiState.update { it.copy(voiceLanguage = target.code) }
+        val agentToPersist = when {
+            turningOnForLanguage -> {
+                _uiState.update { it.copy(agentEnabled = true) }
+                prefs.edit().putBoolean(PREF_AGENT_ON_FOR_LANGUAGE, true).apply()
+                true
+            }
+            turningOffAfterLanguage && !_uiState.value.agentLocked -> {
+                prefs.edit().remove(PREF_AGENT_ON_FOR_LANGUAGE).apply()
+                _uiState.update { it.copy(agentEnabled = false) }
+                false
+            }
+            else -> null
+        }
+        reconcileVoiceForLanguage(target)
+        viewModelScope.launch(ioDispatcher) { runCatching { continuousAsr.warmUp() } }
+        return agentToPersist
+    }
+
+    private fun reconcileVoiceForLanguage(language: VoiceLanguage) {
+        val state = _uiState.value
+        val gender = if (state.agentGender == "f") TtsGender.FEMALE else TtsGender.MALE
+        val currentVoice = TtsVoiceCatalog.byId(state.ttsVoice)
+        val (nextVoice, nextSource) = AndroidSetupPresetRuntime.resolveVoiceForLanguage(
+            target = language,
+            gender = gender,
+            currentVoice = currentVoice,
+            currentSource = state.ttsSource,
+            readyVoices = state.ttsReadyVoices,
+            hasOpenRouterKey = state.openRouterApiKey.isNotBlank(),
+        )
+        if (nextVoice.id != currentVoice.id) {
+            setTtsVoice(nextVoice.id)
+        }
+        if (nextSource != state.ttsSource) {
+            setTtsSource(nextSource)
+        }
+    }
+
+    /**
      * Switches the agent's gender ("m"/"f"). Persists into SharedPreferences("voice")
      * under "agent_gender", same access pattern as setAgentPersona. If the currently
      * selected TTS voice doesn't match the new gender, switches it to its counterpart
-     * (all catalog voices are local; online voices are added by a later task).
+     * for the active voice language.
      */
     fun setAgentGender(gender: String) {
         _uiState.update { it.copy(agentGender = gender) }
@@ -1538,7 +1847,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         val wantGender = if (gender == "f") TtsGender.FEMALE else TtsGender.MALE
         val currentVoice = TtsVoiceCatalog.byId(_uiState.value.ttsVoice)
         if (currentVoice.gender != wantGender) {
-            setTtsVoice(TtsVoiceCatalog.counterpart(currentVoice).id)
+            val language = VoiceLanguage.fromCode(_uiState.value.voiceLanguage)
+            setTtsVoice(TtsVoiceCatalog.counterpart(currentVoice, language).id)
         }
     }
 
@@ -1548,7 +1858,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
      * instead of trusting what was loaded with the rest of the state.
      */
     fun refreshAgentMemory() {
-        _uiState.update { it.copy(agentMemoryFacts = driverMemory.facts()) }
+        updateAgentMemoryState()
     }
 
     /** Drops everything the agent remembers: the long-term facts and today's exchanges alike.
@@ -1556,13 +1866,49 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     fun forgetAgentMemory() {
         driverMemory.forgetAll()
         dayMemory.forgetAll()
-        _uiState.update { it.copy(agentMemoryFacts = emptyList()) }
+        _uiState.update {
+            it.copy(
+                agentMemoryFacts = emptyList(),
+                agentMemorySlots = emptyMap(),
+                agentMemoryEntries = emptyList(),
+            )
+        }
     }
 
     /** Drops one remembered fact: a single wrong fact should not cost the driver the whole list. */
     fun forgetAgentFact(fact: String) {
         driverMemory.forget(fact)
-        _uiState.update { it.copy(agentMemoryFacts = driverMemory.facts()) }
+        updateAgentMemoryState()
+    }
+
+    fun addAgentFact(fact: String, slot: com.bydmate.app.agent.DriverMemory.Slot? = null) {
+        driverMemory.remember(fact, slot = slot)
+        updateAgentMemoryState()
+    }
+
+    fun updateAgentFact(id: String, text: String) {
+        driverMemory.remember(text, replaceId = id)
+        updateAgentMemoryState()
+    }
+
+    fun forgetAgentFactById(id: String) {
+        driverMemory.forgetById(id)
+        updateAgentMemoryState()
+    }
+
+    fun clearAgentSlot(slot: com.bydmate.app.agent.DriverMemory.Slot) {
+        driverMemory.clearSlot(slot)
+        updateAgentMemoryState()
+    }
+
+    private fun updateAgentMemoryState() {
+        _uiState.update {
+            it.copy(
+                agentMemoryFacts = driverMemory.facts(),
+                agentMemorySlots = driverMemory.slots(),
+                agentMemoryEntries = driverMemory.entries(),
+            )
+        }
     }
 
     /**
@@ -1573,9 +1919,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     fun testAgentModel() {
         if (_uiState.value.modelTestRunning) return
         _uiState.update { it.copy(modelTestRunning = true) }
-        val state = _uiState.value
-        val modelLabel = state.openRouterModel.ifBlank { "?" }
         viewModelScope.launch {
+            val modelLabel = llmConnectionResolver.primary()?.model?.ifBlank { "?" } ?: "?"
             val start = SystemClock.elapsedRealtime()
             val result = agentOrchestrator.ask(AGENT_TEST_PROMPT)
             val elapsedSec = (SystemClock.elapsedRealtime() - start) / 1000.0
@@ -1594,13 +1939,14 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
         private const val TAG = "SettingsViewModel"
         /** Default for new users only (decision Andy 2026-09-25): the Lite tier, cheapest and
          *  fastest of the current line, which is what the voice path is tuned for. */
-        internal const val DEFAULT_OPENROUTER_MODEL = "google/gemini-3.5-flash-lite"
+        internal const val DEFAULT_OPENROUTER_MODEL = LlmConnectionResolver.DEFAULT_OPENROUTER_MODEL
         private const val PREVIEW_VOICE_TEXT =
             "Маршрут построен. Через двести метров поверните направо."
         private const val AGENT_TEST_PROMPT =
             "Проверка связи. Вызови инструмент get_vehicle_state и ответь одним коротким " +
                 "предложением: какой заряд батареи."
         private const val MINIMAX_SOURCE = "minimax"
+        private const val PREF_AGENT_ON_FOR_LANGUAGE = "agent_on_for_language"
         /** Telegram bind code: six digits. */
         private const val BIND_CODE_MIN = 100_000
         private const val BIND_CODE_SPAN = 900_000
@@ -1777,8 +2123,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
      * it is connected. The choice is remembered for the next save. Errors go to configStatus.
      */
     fun saveConfiguration(parts: Set<BackupPart>) {
-        if (parts.isEmpty()) return
-        _uiState.update { it.copy(manualBackupParts = parts) }
+        if (parts.isEmpty() || _uiState.value.restoreInProgress || _uiState.value.presetInProgress) return
+        _uiState.update { it.copy(manualBackupParts = parts, restoreInProgress = true) }
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(configStatus = appStrings.get(R.string.settings_export_in_progress)) }
             try {
@@ -1798,6 +2144,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                 _uiState.update {
                     it.copy(configStatus = appStrings.get(R.string.settings_error_with_message, e.message ?: "?"))
                 }
+            } finally {
+                _uiState.update { it.copy(restoreInProgress = false) }
             }
         }
     }
@@ -1812,7 +2160,9 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
     fun openRestorePicker() {
-        if (restoreScanJob?.isActive == true) return
+        if (_uiState.value.restoreInProgress || _uiState.value.presetInProgress || restoreScanJob?.isActive == true) {
+            return
+        }
         restoreScanJob = viewModelScope.launch(ioDispatcher) {
             val files = backupManager.listBackups()
             ensureActive()
@@ -1851,7 +2201,7 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
      */
     fun restoreConfig(file: File, parts: Set<BackupPart>) {
         // One restore at a time: a second one would run over the first one's temp files.
-        if (_uiState.value.restoreInProgress) return
+        if (_uiState.value.restoreInProgress || _uiState.value.presetInProgress) return
         restoreScanJob?.cancel()
         _uiState.update { it.copy(restoreChoice = null, restoreInProgress = true) }
         viewModelScope.launch(ioDispatcher) {
@@ -1884,6 +2234,198 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
 
     fun dismissExportedBackup() {
         _uiState.update { it.copy(savedBackup = null) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Setup presets (bydmate_setup_*.json)
+    // -------------------------------------------------------------------------
+
+    private var presetScanJob: Job? = null
+    private var presetPickJob: Job? = null
+
+    // Test seams: tests swap applier/directory so export, scan, preview, and apply stay hermetic.
+    internal var presetApplierFactory: (() -> SetupPresetApplier)? = null
+    internal var presetDownloadDir: File =
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+
+    private fun createPresetApplier(): SetupPresetApplier {
+        presetApplierFactory?.let { return it() }
+        val entryPoint = EntryPointAccessors.fromApplication(appContext, ClusterEntryPoint::class.java)
+        return SetupPresetApplier(
+            AndroidSetupPresetRuntime(
+                context = appContext,
+                settingsRepository = settingsRepository,
+                localePreferences = localePreferences,
+                hudController = entryPoint.hudController(),
+                splitPreferences = splitPreferences,
+                adbRestoreManager = entryPoint.adbRestoreManager(),
+                helperClient = helperClient,
+                helperBootstrap = helperBootstrap,
+                ttsEngine = ttsEngine,
+                readyTtsVoicesProvider = { _uiState.value.ttsReadyVoices },
+                onAppLanguageChanged = { lang -> _appLanguage.value = lang },
+                onFontScaleChanged = { scale -> _fontScale.value = scale },
+                onVoiceLanguageChanged = { code -> applyVoiceLanguageFromPreset(code) },
+                onAgentGenderChanged = { gender -> setAgentGender(gender) },
+            ),
+        )
+    }
+
+    fun saveSetupPreset(name: String) {
+        if (_uiState.value.presetInProgress || _uiState.value.restoreInProgress) return
+        _uiState.update { it.copy(presetInProgress = true, presetStatus = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val preset = createPresetApplier().exportCurrent(name.trim())
+                val file = SetupPresetFiles.writeTo(presetDownloadDir, preset, getVersion())
+                _uiState.update { it.copy(savedPresetFile = file, presetInProgress = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        presetStatus = appStrings.get(R.string.settings_error_with_message, e.message ?: "?"),
+                        presetInProgress = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun shareExportedPreset() {
+        val file = _uiState.value.savedPresetFile ?: return
+        _uiState.update { it.copy(savedPresetFile = null) }
+        try {
+            shareFile(file, "application/json")
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(presetStatus = appStrings.get(R.string.settings_error_with_message, e.message ?: "?"))
+            }
+        }
+    }
+
+    fun dismissExportedPreset() {
+        _uiState.update { it.copy(savedPresetFile = null) }
+    }
+
+    fun openPresetPicker() {
+        if (_uiState.value.presetInProgress || _uiState.value.restoreInProgress || presetScanJob?.isActive == true) {
+            return
+        }
+        presetScanJob = viewModelScope.launch(ioDispatcher) {
+            val files = SetupPresetFiles.listPresetFiles(presetDownloadDir)
+            ensureActive()
+            _uiState.update { it.copy(presetCandidates = files, presetPickError = null) }
+        }
+    }
+
+    fun closePresetPicker() {
+        presetScanJob?.cancel()
+        presetPickJob?.cancel()
+        _uiState.update { it.copy(presetCandidates = null, presetPickError = null) }
+    }
+
+    fun pickPresetFile(file: File) {
+        if (_uiState.value.presetInProgress || _uiState.value.restoreInProgress) return
+        presetPickJob?.cancel()
+        presetPickJob = viewModelScope.launch(ioDispatcher) {
+            val text = try {
+                SetupPresetFiles.readLimited(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                _uiState.update {
+                    it.copy(presetPickError = appStrings.get(R.string.settings_error_with_message, e.message ?: "?"))
+                }
+                return@launch
+            }
+            ensureActive()
+            if (text == null) {
+                _uiState.update {
+                    it.copy(presetPickError = appStrings.get(R.string.settings_preset_error_too_large))
+                }
+                return@launch
+            }
+            handlePresetText(text)
+        }
+    }
+
+    private suspend fun handlePresetText(text: String) {
+        when (val parsed = SetupPresetCodec.parse(text)) {
+            SetupPresetParseResult.Invalid -> {
+                currentCoroutineContext().ensureActive()
+                _uiState.update {
+                    it.copy(presetPickError = appStrings.get(R.string.settings_preset_error_invalid))
+                }
+            }
+            SetupPresetParseResult.NewerVersion -> {
+                currentCoroutineContext().ensureActive()
+                _uiState.update {
+                    it.copy(presetPickError = appStrings.get(R.string.settings_preset_error_newer_version))
+                }
+            }
+            is SetupPresetParseResult.Ok -> {
+                val preview = try {
+                    createPresetApplier().preview(parsed.preset)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    _uiState.update {
+                        it.copy(
+                            presetPickError = appStrings.get(
+                                R.string.settings_error_with_message,
+                                e.message ?: "?",
+                            ),
+                        )
+                    }
+                    return
+                }
+                currentCoroutineContext().ensureActive()
+                _uiState.update {
+                    it.copy(presetCandidates = null, presetPickError = null, presetPreview = preview)
+                }
+            }
+        }
+    }
+
+    fun dismissPresetPreview() {
+        _uiState.update { it.copy(presetPreview = null) }
+    }
+
+    fun applySetupPreset() {
+        if (_uiState.value.presetInProgress || _uiState.value.restoreInProgress) return
+        val preview = _uiState.value.presetPreview ?: return
+        _uiState.update { it.copy(presetPreview = null, presetInProgress = true, presetStatus = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val applied = createPresetApplier().apply(preview)
+                loadSettings()
+                loadSettingsJob?.join()
+                _uiState.update {
+                    it.copy(
+                        autoCheckUpdates = UpdateChecker.isAutoCheckEnabled(appContext),
+                        presetInProgress = false,
+                        presetApplyEpoch = it.presetApplyEpoch + 1,
+                        presetStatus = appStrings.get(R.string.settings_preset_applied, applied),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loadSettings()
+                loadSettingsJob?.join()
+                _uiState.update {
+                    it.copy(
+                        autoCheckUpdates = UpdateChecker.isAutoCheckEnabled(appContext),
+                        presetInProgress = false,
+                        presetApplyEpoch = it.presetApplyEpoch + 1,
+                        presetStatus = appStrings.get(R.string.settings_error_with_message, e.message ?: "?"),
+                    )
+                }
+            }
+        }
     }
 
     /** Standard ACTION_SEND share sheet for a file in Download (or the app's external files). */

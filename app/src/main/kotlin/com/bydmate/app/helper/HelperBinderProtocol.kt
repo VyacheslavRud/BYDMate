@@ -705,6 +705,93 @@ object HelperBinderProtocol {
      */
     val TX_SET_TASK_SPLIT_PRIMARY: Int = IBinder.FIRST_CALL_TRANSACTION + 71  // 72
 
+    /**
+     * Sets or clears the album cover image in the cluster's music card via auto_container
+     * sendInfo(type=2000, arg=0, hostPath) under shell uid (issue #425).
+     *
+     * Request:
+     *   int op  (COVER_OP_CLEAR = 0, COVER_OP_SET = 1, COVER_OP_REASSERT = 2)
+     *   byte[] png  (present ONLY when op == COVER_OP_SET; raw PNG bytes, max MAX_COVER_PNG_BYTES)
+     *
+     * Reply:
+     *   int outcome  (COVER_OK = 0, COVER_UNSUPPORTED = 1, COVER_REFUSED = 2, COVER_FAILED = -1)
+     *   int detail   (raw auto_container sendInfo int result when called, else 0)
+     *
+     * An old daemon without this handler makes transact return false -> client returns null.
+     */
+    val TX_SET_CLUSTER_COVER: Int = IBinder.FIRST_CALL_TRANSACTION + 72  // 73
+
+    /**
+     * Tyre-sensor access probe (#461, #465, #474, #481): `22 F1 94`, `10 03`, `27 01`, `27 02`,
+     * `10 01` to 0x720, never a `2E`, on any block (no identity gate). Gates, the security count
+     * and its wait as for [TX_TPMS_WRITE_START]. Result through [TX_DIAG_JOB_STATUS] (mode 5):
+     * DONE with an empty reason = the key was taken.
+     *
+     * Request: [int gearDev, int gearFid, int speedDev, int speedFid]
+     * Reply:   [int status: 0 = started, 1 = busy, -1 = refused (the security wait runs)]
+     * An old daemon without this handler makes transact return false → the client returns -2.
+     */
+    val TX_TPMS_PROBE_START: Int = IBinder.FIRST_CALL_TRANSACTION + 73  // 74
+
+    /**
+     * Arms or disarms the power-off wiper raise in the daemon (see helper/offreport/OffWiper):
+     * when armed, the daemon raises the front wipers to the service position 300 ms after the
+     * power-off, gated on the support flag, gear == P and speed == 0. The daemon writes only that
+     * one hardcoded fid/value; the request carries only the resolved gear and speed read addresses.
+     *
+     * Request: [int armed (1/0), int gearDev, int gearFid, int speedDev, int speedFid]
+     * Reply:   [int status (0 = ok, -1 = failed)]
+     * An old daemon without this handler makes transact return false → the client returns false.
+     */
+    val TX_OFF_WIPER_ARM: Int = IBinder.FIRST_CALL_TRANSACTION + 74  // 75
+
+    /**
+     * Read-only diagnostic extras for the dump header and sections (Wave 1B):
+     * running PIDs of our app (`pidof com.bydmate.app`), filtered `/proc/bus/input/devices`
+     * lines, and — ONLY when `includeA11y == 1` (a11y desync detected) — filtered
+     * `dumpsys accessibility` and `dumpsys activity services com.bydmate.app` lines.
+     * Strictly read-only and bounded; never kills or modifies anything.
+     *
+     * Request: [int includeA11y (0|1)]
+     * Reply:   [int status (0=ok, -1=err), String runningPidsRaw, String inputDevicesRaw,
+     *           String a11yLinesRaw]
+     * An old daemon without this handler makes transact return false → client returns null.
+     */
+    val TX_DUMP_DIAG_EXTRAS: Int = IBinder.FIRST_CALL_TRANSACTION + 75  // 76
+
+    /**
+     * Strictly read-only head-unit metrics snapshot via direct bounded file reads (zero subprocess
+     * forks): first line of `/proc/stat`, memory header lines of `/proc/meminfo`, and `type=temp`
+     * pairs from `/sys/class/thermal/thermal_zone*` (capped at 64 zones).
+     *
+     * Request: (no args)
+     * Reply:   [int status (0=ok, -1=err), String procStatLine, String procMeminfoRaw,
+     *           String thermalZonesRaw]
+     * An old daemon without this handler makes transact return false → client returns null.
+     */
+    val TX_READ_HU_METRICS: Int = IBinder.FIRST_CALL_TRANSACTION + 76  // 77
+
+    /**
+     * Strictly read-only top processes snapshot (`toybox top -b -n 1 -m 10`, fallback
+     * `top -b -n 1`, bounded to 1500 ms and 8192 chars). Never kills, stops, or signals any process.
+     *
+     * Request: (no args)
+     * Reply:   [int status (0=ok, -1=err), String topRaw]
+     * An old daemon without this handler makes transact return false → client returns null.
+     */
+    val TX_READ_TOP_PROCS: Int = IBinder.FIRST_CALL_TRANSACTION + 77  // 78
+
+    const val COVER_OP_CLEAR = 0
+    const val COVER_OP_SET = 1
+    const val COVER_OP_REASSERT = 2
+
+    const val COVER_OK = 0
+    const val COVER_UNSUPPORTED = 1
+    const val COVER_REFUSED = 2
+    const val COVER_FAILED = -1
+
+    const val MAX_COVER_PNG_BYTES = 256 * 1024
+
     /** TX_SET_AUTO_VOICE outcomes: called; no such method on this firmware; the audio service or
      *  the call threw. */
     const val AUTO_VOICE_APPLIED = 0

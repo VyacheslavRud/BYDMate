@@ -25,11 +25,16 @@ class AsrLoadGuard(private val prefs: SharedPreferences) {
         this(context.getSharedPreferences("asr_load_guard", Context.MODE_PRIVATE))
 
     @Volatile private var inherited: Map<String, Int> = storedCounts()
+    @Volatile private var inheritedLastRecognizerSpec: String? = prefs.getString(KEY_LAST_RECOGNIZER_SPEC, null)
 
     /** Artifacts whose load this process has begun and not finished. */
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
 
     fun isTripped(): Boolean = inherited.values.any { it >= TRIP_THRESHOLD }
+
+    fun isRecognizerTripped(): Boolean = (inherited[ARTIFACT_RECOGNIZER] ?: 0) >= TRIP_THRESHOLD
+
+    fun lastRecognizerSpecId(): String? = if (isRecognizerTripped()) inheritedLastRecognizerSpec else null
 
     /** The counters as this process found them at start (for the diagnostic dump). */
     fun inheritedCounts(): Map<String, Int> = inherited
@@ -40,16 +45,24 @@ class AsrLoadGuard(private val prefs: SharedPreferences) {
     /** commit(), not apply(): the bump must be on flash before the native call can abort. */
     @SuppressLint("ApplySharedPref")
     @Synchronized
-    fun noteLoadBegin(artifact: String) {
+    fun noteLoadBegin(artifact: String, specId: String? = null) {
         inFlight.add(artifact)
-        prefs.edit().putInt(artifact, prefs.getInt(artifact, 0) + 1).commit()
+        val edit = prefs.edit().putInt(artifact, prefs.getInt(artifact, 0) + 1)
+        if (artifact == ARTIFACT_RECOGNIZER && !specId.isNullOrBlank()) {
+            edit.putString(KEY_LAST_RECOGNIZER_SPEC, specId)
+        }
+        edit.commit()
     }
 
     @SuppressLint("ApplySharedPref")
     @Synchronized
     fun noteLoadSuccess(artifact: String) {
         inFlight.remove(artifact)
-        prefs.edit().putInt(artifact, 0).commit()
+        val edit = prefs.edit().putInt(artifact, 0)
+        if (artifact == ARTIFACT_RECOGNIZER) {
+            edit.remove(KEY_LAST_RECOGNIZER_SPEC)
+        }
+        edit.commit()
     }
 
     /**
@@ -76,6 +89,7 @@ class AsrLoadGuard(private val prefs: SharedPreferences) {
     fun reset() {
         prefs.edit().clear().commit()
         inherited = ARTIFACTS.associateWith { 0 }
+        inheritedLastRecognizerSpec = null
         inFlight.clear()
     }
 
@@ -83,10 +97,11 @@ class AsrLoadGuard(private val prefs: SharedPreferences) {
         const val ARTIFACT_RECOGNIZER = "interrupted_recognizer_loads"
         const val ARTIFACT_VAD = "interrupted_vad_loads"
         const val ARTIFACT_TTS = "interrupted_tts_loads"
+        private const val KEY_LAST_RECOGNIZER_SPEC = "last_recognizer_spec"
         private val ARTIFACTS = listOf(ARTIFACT_RECOGNIZER, ARTIFACT_VAD, ARTIFACT_TTS)
 
         /** 2, not 1: a single interrupted load can be an unrelated mid-load process kill
-         *  (LMK, force-stop); quarantining the 226 MiB model on one such event would be a
+         *  (LMK, force-stop); quarantining the 153 MiB model on one such event would be a
          *  false positive costing the user a full re-download. */
         internal const val TRIP_THRESHOLD = 2
     }

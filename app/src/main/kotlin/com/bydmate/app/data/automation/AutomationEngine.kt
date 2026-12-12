@@ -28,6 +28,7 @@ import com.bydmate.app.util.AppStrings
 import com.bydmate.app.data.repository.PlaceRepository
 import com.bydmate.app.data.telegram.withReportRuleName
 import com.bydmate.app.diagnostics.Trace
+import com.bydmate.app.service.AutostartTrace
 import com.bydmate.app.service.TrackingService
 import com.bydmate.app.ui.overlay.OverlayNotificationManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +57,7 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
     private val networkAvailableMonitor: NetworkAvailableMonitor,
     @ApplicationContext private val context: Context,
     private val appStrings: AppStrings,
+    private val powerOffWiper: PowerOffWiperRule = PowerOffWiperRule(),
 ) {
     companion object {
         private const val TAG = "AutomationEngine"
@@ -178,6 +180,8 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
         }
     }
     @Volatile private var powerManagerWarned = false
+    // Test seam: whether DiLink 5.0 still holds its quickboot-off marker (Sentry wake).
+    internal var quickBootOffProvider: () -> Boolean = { AutostartTrace.isQuickBootOffNow() }
     // Test seam: wall clock of evaluate().
     internal var nowMs: () -> Long = { System.currentTimeMillis() }
     // Test seam: the freshest poll, read before every step so a speed gate after a pause sees
@@ -248,25 +252,33 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
     suspend fun steeringKeyRuleEnabled(): Boolean = hasEnabledSteeringKeyRule(ruleDao.getEnabled())
 
     // One line for the diagnostics dump (#177).
-    fun serviceStartDumpLine(): String =
-        "service_start: interactive=${interactiveProvider()} fired=${serviceStartFiredAt != null}"
+    fun serviceStartDumpLine(): String {
+        val quickBootOff = if (quickBootOffProvider()) " quickboot_off=true" else ""
+        return "service_start: interactive=${interactiveProvider()} fired=${serviceStartFiredAt != null}$quickBootOff"
+    }
 
     /**
-     * Whether service_start is true on this evaluate(): fires on the first one with the screen on,
-     * then stays true for [SERVICE_START_WINDOW_MS] while the screen is on. Runs under
-     * [evaluateMutex].
+     * Whether service_start is true on this evaluate(): fires on the first one with the screen on
+     * and quickboot-off clear, then stays true for [SERVICE_START_WINDOW_MS] while both hold.
+     * Runs under [evaluateMutex].
      */
     private fun serviceStartWindowOpen(): Boolean {
         // Judged on the first evaluate of the process, whatever the screen: a recovery process
         // can come up dark and see the screen only after the mark has aged.
         val bySelf = selfRestartVerdict ?: restartedBySelf().also { selfRestartVerdict = it }
         val lit = interactiveProvider()
+        val quickBootOff = quickBootOffProvider()
         val firedAt = serviceStartFiredAt
-        if (firedAt != null) return lit && elapsedMs() - firedAt <= SERVICE_START_WINDOW_MS
-        if (!lit) {
+        if (firedAt != null) return lit && !quickBootOff && elapsedMs() - firedAt <= SERVICE_START_WINDOW_MS
+        if (!lit || quickBootOff) {
             if (!serviceStartWaitLogged) {
                 serviceStartWaitLogged = true
-                Log.i(TAG, "service_start: screen off at start, waiting for screen on")
+                val msg = if (quickBootOff) {
+                    "service_start: quickboot off at start, waiting"
+                } else {
+                    "service_start: screen off at start, waiting for screen on"
+                }
+                Log.i(TAG, msg)
             }
             return false
         }
@@ -348,10 +360,15 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
         lastSeenNetworkAvailableAt.keys.retainAll(activeIds)
         // serviceStartConsumed is not pruned: a rule disabled for a tick must not fire twice.
 
+        var wantPowerOffWiper = false
         for (rule in rules) {
             try {
                 val triggers = TriggerDef.listFromJson(rule.triggers)
                 if (triggers.isEmpty()) continue
+                if (triggers.any { it.kind == PowerOffWiperRule.KIND }) {
+                    if (powerOffWiperHolds(rule, triggers, data, location, placesById)) wantPowerOffWiper = true
+                    continue
+                }
                 val oneShot = triggers.firstOrNull { it.kind == OneShotTrigger.KIND }
                 if (oneShot != null && OneShotTrigger.state(oneShot.value, now) == OneShotTrigger.State.EXPIRED) {
                     ruleDao.setEnabled(rule.id, false)
@@ -499,6 +516,22 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
                 Log.e(TAG, "Error evaluating rule '${rule.name}': ${e.message}")
             }
         }
+        powerOffWiper.wanted = wantPowerOffWiper
+    }
+
+    private fun powerOffWiperHolds(
+        rule: RuleEntity,
+        triggers: List<TriggerDef>,
+        data: DiParsData,
+        location: Location?,
+        placesById: Map<Long, PlaceEntity>,
+    ): Boolean {
+        val actions = ActionDef.listFromJson(rule.actions)
+        if (RuleDraftValidator.powerOffActionsInvalid(triggers, actions)) return false
+        val others = triggers.filter { it.kind != PowerOffWiperRule.KIND }
+        return others.isEmpty() || evaluateEachTrigger(
+            others, data, location, placesById, serviceStartActive = false, networkAvailableEdge = false,
+        ).all { it }
     }
 
     /**
@@ -622,7 +655,7 @@ class AutomationEngine @Inject @Suppress("LongParameterList") constructor( // Hi
             // rule built around a widget button can't be triggered by polling.
             // Same for steering-wheel keys: only the a11y filter fires them,
             // through onSteeringKey(). Voice is fired on demand via fireVoiceRule.
-            "button_press", TRIGGER_KIND_STEERING_KEY, "voice" -> false
+            "button_press", TRIGGER_KIND_STEERING_KEY, "voice", PowerOffWiperRule.KIND -> false
             // One-shot: from its moment for a day, screen on. The rule is switched off once it fires.
             OneShotTrigger.KIND ->
                 OneShotTrigger.state(trigger.value, nowMs()) == OneShotTrigger.State.DUE && interactiveProvider()

@@ -28,7 +28,6 @@ import com.bydmate.app.data.automation.RuleShareUrl
 import com.bydmate.app.data.automation.RuleStepPacing
 import com.bydmate.app.data.automation.SharedRule
 import com.bydmate.app.data.automation.TriggerValidationError
-import com.bydmate.app.voice.VoiceUserPhrases
 import com.bydmate.app.data.local.dao.RuleDao
 import com.bydmate.app.data.local.dao.RuleLogDao
 import com.bydmate.app.data.local.entity.ActionDef
@@ -215,9 +214,6 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     internal var liveSnapshot: () -> DiParsData? = { TrackingService.lastData.value }
     internal var liveSample: () -> TimedSnapshot? = { TrackingService.lastSample }
-    // The user's own phrases for built-in commands (normalized phrase -> command name): a voice
-    // trigger may not reuse one. Read fresh from SharedPreferences on every save.
-    internal var userCommandPhrases: () -> Map<String, String> = { VoiceUserPhrases(context).owners() }
     internal var serviceRunning: () -> Boolean = { TrackingService.isRunning.value }
     internal var elapsedNow: () -> Long = { SystemClock.elapsedRealtime() }
     internal var shareSheet: (File) -> Unit = { startShareSheet(it) }
@@ -304,7 +300,7 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
     fun executeNow(action: ActionDef) {
         if (action.kind == "toggle") {
             viewModelScope.launch {
-                val result = actionDispatcher.dispatch(action, TrackingService.lastData.value)
+                val result = actionDispatcher.dispatch(action, liveSnapshot())
                 val lc = context.appLocalizedContext()
                 val msg = if (result.success) lc.getString(R.string.auto_msg_dispatch_sent)
                           else result.reason ?: lc.getString(R.string.auto_msg_unavailable)
@@ -321,9 +317,9 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
      */
     private fun executeCommandNow(command: String) {
         viewModelScope.launch {
-            // Manual test button bypasses ActionDispatcher.dispatch, so apply the
-            // same safety gates explicitly (frunk/unlock fail closed on unknown speed).
-            val block = ActionDispatcher.safetyBlockReason(command, TrackingService.lastData.value)
+            // Manual test button bypasses ActionDispatcher.dispatch, so run the exact same
+            // fresh-speed safety gate (never trusts a stale poll snapshot; fails closed).
+            val block = actionDispatcher.gateCommand(command)
             if (block != null) {
                 Toast.makeText(context, block.toText(context), Toast.LENGTH_SHORT).show()
                 return@launch
@@ -468,8 +464,7 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
         keyPickedLater: Boolean = false,
     ): String? {
         val ctx = context.appLocalizedContext()
-        val userPhrases = runCatching { userCommandPhrases() }.getOrDefault(emptyMap())
-        val err = RuleDraftValidator.validateTriggers(triggers, editingId, _uiState.value.rules, userPhrases, triggerLogic)
+        val err = RuleDraftValidator.validateTriggers(triggers, editingId, _uiState.value.rules, triggerLogic = triggerLogic)
             ?.takeUnless { keyPickedLater && it == TriggerValidationError.SteeringKeyUnassigned }
         if (err != null) Log.i("AutomationViewModel", "rule not saved: $err")
         return err?.let { triggerErrorText(it, triggers, ctx) }
@@ -488,8 +483,9 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
         TriggerValidationError.OneShotWithOr -> ctx.getString(R.string.auto_ui_err_one_shot_or)
         TriggerValidationError.OneShotWithEvent -> ctx.getString(R.string.auto_ui_err_one_shot_event)
         TriggerValidationError.OneShotTwice -> ctx.getString(R.string.auto_ui_err_one_shot_twice)
+        TriggerValidationError.PowerOffWithOr -> ctx.getString(R.string.auto_ui_err_power_off_or)
+        TriggerValidationError.PowerOffWithEvent -> ctx.getString(R.string.auto_ui_err_power_off_event)
         TriggerValidationError.VoicePhraseEmpty -> ctx.getString(R.string.automation_voice_phrase_empty)
-        is TriggerValidationError.VoicePhraseBuiltin -> ctx.getString(R.string.automation_voice_phrase_taken, err.command)
         is TriggerValidationError.VoicePhraseTaken -> ctx.getString(R.string.automation_voice_phrase_taken, err.rule)
     }
 
@@ -504,6 +500,13 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
         val actionError = validateActions(e.actions)
         if (actionError != null) {
             _uiState.value = _uiState.value.copy(editorError = actionError)
+            return
+        }
+        if (RuleDraftValidator.powerOffActionsInvalid(e.triggers, e.actions)) {
+            Log.i("AutomationViewModel", "rule not saved: power_off rule has disallowed actions")
+            _uiState.value = _uiState.value.copy(
+                editorError = context.appLocalizedContext().getString(R.string.auto_ui_err_power_off_action)
+            )
             return
         }
         // Every save path, «Сохранить изменения?» included: a list condition keeps no hidden operator.
@@ -1010,6 +1013,8 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
     private fun importCheckError(rule: SharedRule): String? {
         val problem = importProblem(rule)
             ?: return validateTriggers(rule.triggers, -1L, rule.triggerLogic, keyPickedLater = true)
+                ?: context.appLocalizedContext().getString(R.string.auto_ui_err_power_off_action)
+                    .takeIf { RuleDraftValidator.powerOffActionsInvalid(rule.triggers, rule.actions) }
         Log.i("AutomationViewModel", "import refused: $problem")
         return problem.text(context.appLocalizedContext())
     }
@@ -1018,19 +1023,31 @@ class AutomationViewModel @Inject @Suppress("LongParameterList") constructor( //
 
     private suspend fun insertStarterTemplatesIfNeeded() {
         val prefs = context.getSharedPreferences(AutomationEngine.PREFS_NAME, Context.MODE_PRIVATE)
+        val lang = currentLang(context)
         if (!prefs.getBoolean("templates_inserted", false)) {
-            if (RuleInserts.insertAllWithinLimit(ruleDao, starterTemplates(currentLang(context)), MAX_RULES) == null) {
+            if (RuleInserts.insertAllWithinLimit(ruleDao, starterTemplates(lang), MAX_RULES) == null) {
                 Log.i("AutomationViewModel", "starter templates refused: limit of $MAX_RULES rules reached")
             }
-            prefs.edit().putBoolean("templates_inserted", true).putBoolean(TG_TEMPLATES_KEY, true).apply()
+            prefs.edit()
+                .putBoolean("templates_inserted", true)
+                .putBoolean(TG_TEMPLATES_KEY, true)
+                .putBoolean(WIPER_OFF_TEMPLATE_KEY, true)
+                .apply()
             return
         }
         // Installs from before 3.19 got their templates already: add only the Telegram report ones,
         // once, and only where both fit under the rule limit.
-        if (prefs.getBoolean(TG_TEMPLATES_KEY, false)) return
-        val ids = RuleInserts.insertAllWithinLimit(ruleDao, telegramReportTemplates(currentLang(context)), MAX_RULES)
-        Log.i("AutomationViewModel", "telegram report templates: added=${ids != null} (limit $MAX_RULES rules)")
-        prefs.edit().putBoolean(TG_TEMPLATES_KEY, true).apply()
+        if (!prefs.getBoolean(TG_TEMPLATES_KEY, false)) {
+            val ids = RuleInserts.insertAllWithinLimit(ruleDao, telegramReportTemplates(lang), MAX_RULES)
+            Log.i("AutomationViewModel", "telegram report templates: added=${ids != null} (limit $MAX_RULES rules)")
+            prefs.edit().putBoolean(TG_TEMPLATES_KEY, true).apply()
+        }
+        // Installs from before 4.8 get the power-off wiper template once if it fits under the limit.
+        if (!prefs.getBoolean(WIPER_OFF_TEMPLATE_KEY, false)) {
+            val ids = RuleInserts.insertAllWithinLimit(ruleDao, listOf(powerOffWiperTemplate(lang)), MAX_RULES)
+            Log.i("AutomationViewModel", "power-off wiper template: added=${ids != null} (limit $MAX_RULES rules)")
+            prefs.edit().putBoolean(WIPER_OFF_TEMPLATE_KEY, true).apply()
+        }
     }
 }
 
@@ -1048,6 +1065,9 @@ internal const val MAX_RULE_ACTIONS = 20
 
 /** Set once the Telegram report templates were offered (3.19), on fresh and older installs alike. */
 private const val TG_TEMPLATES_KEY = "templates_tg_report_inserted"
+
+/** Set once the power-off wiper template was offered (4.8), on fresh and older installs alike. */
+private const val WIPER_OFF_TEMPLATE_KEY = "templates_wiper_off_inserted"
 
 /** How old the telemetry snapshot may be for a test run to send a speed-gated action. */
 internal const val TEST_RUN_MAX_SNAPSHOT_AGE_MS = 10_000L

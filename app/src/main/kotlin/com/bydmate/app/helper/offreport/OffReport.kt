@@ -194,17 +194,14 @@ internal object OffReport {
      * lets the reports still pending on disk go out with its bot.
      */
     fun arm(request: ArmRequest) {
-        val first = synchronized(lock) {
+        synchronized(lock) {
             if (recipient != null && recipient != request.chatId) bumpEpoch(DROP_CHAT)
             recipient = request.chatId
             armed = Armed(request, wallClock())
             if (monoClock() >= passNotBefore) passWanted = true
-            val unregistered = registrations.isEmpty()
-            if (unregistered) POWER_FIDS.forEach { (_, fid) -> registrations[fid] = FID_PENDING }
-            unregistered
         }
         Log.i(TAG, "offreport: armed id=${request.id} len=${request.text.length}")
-        schedule(0L, Runnable { guardedWork { if (first) registerPending() else prime() } })
+        listen()
         requestDrain()
     }
 
@@ -232,6 +229,19 @@ internal object OffReport {
         cleared.ids.forEach { Log.i(TAG, "offreport: pending dropped id=$it reason=$DROP_DISARM") }
         if (!cleared.complete) Log.w(TAG, "offreport: pending delete incomplete, disarm not confirmed")
         return cleared.complete
+    }
+
+    /**
+     * Ensures the power-fid listener is registered and primed, even when no Telegram report is
+     * armed (used by [arm] and [OffWiper]).
+     */
+    fun listen() {
+        val first = synchronized(lock) {
+            val unregistered = registrations.isEmpty()
+            if (unregistered) POWER_FIDS.forEach { (_, fid) -> registrations[fid] = FID_PENDING }
+            unregistered
+        }
+        schedule(0L, Runnable { guardedWork { if (first) registerPending() else prime() } })
     }
 
     /** Caller holds [lock]. */
@@ -281,6 +291,7 @@ internal object OffReport {
             fired -> Log.i(TAG, "offreport: power off fid=$fid value=$value armed=${taken?.request?.id ?: "-"}")
             !wasPrimed && value > 0 -> Log.i(TAG, "offreport: power on fid=$fid value=$value")
         }
+        if (fired) OffWiper.onPowerOff()
         if (taken == null) return
         val request = taken.request
         val report = PendingReport(request.id, request.chatId, taken.offAt, TelegramReportBuilder.fillTime(request.text, taken.offAt))

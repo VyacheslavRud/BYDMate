@@ -39,7 +39,7 @@ class LevelFamilyTextTest {
     @Test fun `every locale has its own name and tile`() {
         val ru = lc("ru")
         val ruTexts = LevelFamily.entries.map { ru.getString(it.nameRes) to ru.getString(it.tileRes) }
-        for (lang in listOf("be", "en", "pl", "pt", "zh")) {
+        for (lang in listOf("be", "en", "es", "pl", "pt", "zh")) {
             val l = lc(lang)
             LevelFamily.entries.forEachIndexed { i, f ->
                 assertNotEquals("$lang name $f", ruTexts[i].first, l.getString(f.nameRes))
@@ -106,5 +106,15 @@ class LevelFamilyTextTest {
         assertEquals(0, one.count { it.label == right })
         assertEquals(R.string.auto_cat_seats, one.single { it.label == left }.categoryRes)
         assertEquals(1, catalogSections(lc, setOf(RearSeat.LEFT)).sumOf { (_, tiles) -> tiles.count { it.label == left } })
+    }
+
+    @Test fun `every action catalog category is offered in the picker including energy`() {
+        val lc = lc("ru")
+        val sections = catalogSections(lc, RearSeat.entries.toSet()).toMap()
+        val missingCategories = ACTION_COMMANDS.map { it.categoryRes }.toSet() - sections.keys
+        assertEquals("Every ACTION_COMMANDS category must appear in CATALOG_SECTIONS", emptySet<Int>(), missingCategories)
+        val energyCommands = sections.getValue(R.string.auto_cat_energy).map { it.make(ctx).command }.toSet()
+        assertTrue(energyCommands.contains("打开电池预热"))
+        assertTrue(energyCommands.contains("关闭电池预热"))
     }
 }

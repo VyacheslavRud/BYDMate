@@ -121,6 +121,7 @@ class SelfEchoFilterTest {
     @Test
     fun `buffer holds only 6 phrases max`() {
         val filter = SelfEchoFilter(now = { 0L })
+        filter.onPlaybackEnd() // single words count only right after a playback end
         filter.noteSpoken("phrase1")
         filter.noteSpoken("phrase2")
         filter.noteSpoken("phrase3")
@@ -174,5 +175,96 @@ class SelfEchoFilterTest {
         // Let's try: "раз окно" (2 words, 1 in spoken)
         // containment = 1/2 = 0.5 < 0.75
         assertFalse(filter.isEcho("раз окно"))
+    }
+
+    // --- Round A: multilingual folding (VoiceText.fold) ---
+
+    @Test
+    fun `arabic command when nothing was spoken is not echo`() {
+        val filter = SelfEchoFilter(now = { 0L })
+        assertFalse(filter.isEcho("افتح النافذة"))
+    }
+
+    @Test
+    fun `arabic transcript matching recent spoken phrase is echo`() {
+        val filter = SelfEchoFilter(now = { 0L })
+        filter.noteSpoken("تم فتح النافذة")
+        assertTrue(filter.isEcho("تم فتح النافذة"))
+    }
+
+    @Test
+    fun `polish spoken phrase filters matching transcript and lets other command through`() {
+        val filter = SelfEchoFilter(now = { 0L })
+        filter.noteSpoken("Włączam podgrzewanie kierownicy.")
+        assertTrue(filter.isEcho("włączam podgrzewanie kierownicy"))
+        assertFalse(filter.isEcho("otwórz okno kierowcy"))
+    }
+
+    @Test
+    fun `punctuation-only transcript remains garbage echo`() {
+        val filter = SelfEchoFilter(now = { 0L })
+        assertTrue(filter.isEcho("..."))
+    }
+
+    // --- Capture-time echo judgement (captureAgeMs) ---
+
+    @Test
+    fun `S1 single word captured within 1_5s of playback end is echo even if decoded 4s later`() {
+        var time = 0L
+        val filter = SelfEchoFilter(now = { time })
+        filter.noteSpoken("Окна закрыты")
+        time = 1_000L
+        filter.onPlaybackEnd()
+        time = 5_000L
+        assertTrue(filter.isEcho("закрыты", captureAgeMs = 3_000L))
+        assertFalse(filter.isEcho("закрыты", captureAgeMs = 0L))
+    }
+
+    @Test
+    fun `S2 phrase captured within 20s TTL is echo even if decoded past TTL`() {
+        var time = 0L
+        val filter = SelfEchoFilter(now = { time })
+        filter.noteSpoken("Окна закрыты")
+        time = 26_000L
+        assertTrue(filter.isEcho("окна закрыты", captureAgeMs = 8_000L))
+        assertFalse(filter.isEcho("окна закрыты", captureAgeMs = 0L))
+    }
+
+    @Test
+    fun `S3 phrase captured before agent spoke it is not echo`() {
+        var time = 10_000L
+        val filter = SelfEchoFilter(now = { time })
+        filter.noteSpoken("Окна закрыты")
+        time = 12_000L
+        assertFalse(filter.isEcho("окна закрыты", captureAgeMs = 3_000L))
+    }
+
+    @Test
+    fun `S4 single word captured before playback ended is not echo`() {
+        var time = 8_000L
+        val filter = SelfEchoFilter(now = { time })
+        filter.noteSpoken("Окна закрыты")
+        time = 10_000L
+        filter.onPlaybackEnd()
+        time = 11_000L
+        assertFalse(filter.isEcho("закрыты", captureAgeMs = 3_000L))
+    }
+
+    // A streamed answer plays in parts: a one-word echo captured after the first part ended is
+    // checked only after slow recognition, when a later part has already ended too.
+    @Test
+    fun `single word echo after an earlier part of the answer stays echo when a later part ended before the check`() {
+        var time = 0L
+        val filter = SelfEchoFilter(now = { time })
+        filter.noteSpoken("окна закрыты")
+        time = 1_000L
+        filter.onPlaybackEnd()
+        time = 2_000L
+        filter.noteSpoken("люк тоже")
+        time = 3_000L
+        filter.onPlaybackEnd()
+        time = 6_000L
+        // captured at 1500 ms: 500 ms after the first part ended
+        assertTrue(filter.isEcho("закрыты", captureAgeMs = 4_500L))
     }
 }

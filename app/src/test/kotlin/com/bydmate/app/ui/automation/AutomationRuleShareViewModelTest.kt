@@ -80,7 +80,7 @@ class AutomationRuleShareViewModelTest {
         Dispatchers.setMain(testDispatcher)
         LocalePreferences(ctx).setLanguage("ru")
         // No starter templates: they would show up as inserts.
-        ctx.getSharedPreferences("automation", Context.MODE_PRIVATE).edit().putBoolean("templates_inserted", true).putBoolean("templates_tg_report_inserted", true).commit()
+        ctx.getSharedPreferences("automation", Context.MODE_PRIVATE).edit().putBoolean("templates_inserted", true).putBoolean("templates_tg_report_inserted", true).putBoolean("templates_wiper_off_inserted", true).commit()
         every { ruleDao.getAll() } returns rules
         every { ruleLogDao.getRecent(any()) } returns flowOf(emptyList())
         every { placeRepository.getAll() } returns places
@@ -233,6 +233,21 @@ class AutomationRuleShareViewModelTest {
         val trigger = requireNotNull(vm.uiState.value.importDraft).rule.triggers.single()
         assertEquals("Gear", trigger.param)
         assertEquals("4", trigger.value)
+    }
+
+    @Test fun `an imported power-off rule with an action other than the wiper raise is refused`() {
+        val vm = vm()
+        vm.importFile(powerStateFile("AND",
+            """{"param":"PowerOff","chineseName":"熄火","operator":"==","value":"true","displayName":"off","kind":"power_off"}"""))
+
+        vm.confirmImport()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(
+            ctx.appLocalizedContext().getString(R.string.auto_ui_err_power_off_action),
+            requireNotNull(vm.uiState.value.importDraft).error,
+        )
+        coVerify(exactly = 0) { ruleDao.insert(any()) }
     }
 
     @Test fun `an imported rule that needs the car off is refused`() {

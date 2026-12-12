@@ -17,6 +17,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -101,6 +102,7 @@ class TrackingService : Service(), LocationListener {
     @Inject lateinit var cameraStateMonitor: com.bydmate.app.data.camera.CameraStateMonitor
     @Inject lateinit var adbOnDeviceClient: com.bydmate.app.data.autoservice.AdbOnDeviceClient
     @Inject lateinit var adbRestoreManager: com.bydmate.app.data.autoservice.AdbRestoreManager
+    @Inject lateinit var adbRestoreSystem: com.bydmate.app.data.autoservice.AdbRestoreSystem
     @Inject lateinit var cloudOverWifiManager: com.bydmate.app.data.autoservice.CloudOverWifiManager
     @Inject lateinit var adbVerdictMonitor: com.bydmate.app.data.autoservice.AdbVerdictMonitor
     @Inject lateinit var iternioTelemetryClient: IternioTelemetryClient
@@ -116,7 +118,8 @@ class TrackingService : Service(), LocationListener {
     @Inject lateinit var motorPresence: com.bydmate.app.data.nativestack.MotorPresence
     @Inject lateinit var continuousAsr: com.bydmate.app.voice.ContinuousAsr
     @Inject lateinit var asrLoadGuard: com.bydmate.app.voice.AsrLoadGuard
-    @Inject lateinit var gigaAmModelManager: com.bydmate.app.voice.GigaAmModelManager
+    @Inject lateinit var asrModels: com.bydmate.app.voice.AsrModels
+    @Inject lateinit var openRouterSttClient: com.bydmate.app.voice.online.OpenRouterSttClient
     @Inject lateinit var voiceGate: com.bydmate.app.voice.VoiceGate
     @Named("ttsLoadGuard") @Inject lateinit var ttsLoadGuard: com.bydmate.app.voice.AsrLoadGuard
     @Inject lateinit var ttsModelManager: com.bydmate.app.voice.TtsModelManager
@@ -138,6 +141,7 @@ class TrackingService : Service(), LocationListener {
     @Inject lateinit var vehicleKindMonitor: com.bydmate.app.data.nativestack.VehicleKindMonitor
     @Inject lateinit var counterSnapshotWriter: com.bydmate.app.data.trips.CounterSnapshotWriter
     @Inject lateinit var lastStateDao: com.bydmate.app.data.local.dao.LastStateDao
+    @Inject lateinit var dashboardBackgroundStore: com.bydmate.app.data.car.DashboardBackgroundStore
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
@@ -239,6 +243,7 @@ class TrackingService : Service(), LocationListener {
 
     // Main thread only: stops a service that a cold boot started on a parked car.
     private val coldBootGuard = ColdBootGuard()
+    private var coldBootStopIssued = false
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     // Self-heal engines for daemon-backed grants. Lazy so they capture the service context only
@@ -247,7 +252,15 @@ class TrackingService : Service(), LocationListener {
         GrantSelfHeal(
             name = "star a11y",
             isGranted = ::starServiceRunning,
-            reassert = { helperBootstrap.ensureRunning() && helperClient.enableAccessibilityService() },
+            reassert = {
+                reassertStarA11y(
+                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                    daemon = { helperBootstrap.ensureRunning() && helperClient.enableAccessibilityService() },
+                    // The need is read again: the owner can switch the ADB restore off while the daemon is tried.
+                    stillNeeded = { starServiceNeeded(getSharedPreferences(ClusterProjectionManager.PREFS_NAME, Context.MODE_PRIVATE)) },
+                    inProcess = adbRestoreSystem::enableAccessibilityServiceInProcess,
+                )
+            },
             // Android 10 (DiLink 3.0/4.0): a re-assert never clears AOSP Q's stuck mBindingServices
             // (field logs: 0/12 successes), and a healthy bind lands by try 2; hand over to the
             // daemon force-stop recovery after ~10 s instead of ~35 s.
@@ -546,9 +559,10 @@ class TrackingService : Service(), LocationListener {
             instance?.automationEngine?.steeringKeyDoubleCodes?.value?.contains(keyCode) == true
 
         /** [trigger] names the entry point for the trace (see [AutostartTrace]). */
-        fun start(context: Context, trigger: String) {
+        fun start(context: Context, trigger: String, coldBoot: Boolean = false) {
             val intent = Intent(context, TrackingService::class.java)
                 .putExtra(AutostartTrace.EXTRA_TRIGGER, trigger)
+            if (coldBoot) intent.putExtra(AutostartTrace.KEY_COLD_BOOT, true)
             context.startForegroundService(intent)
         }
 
@@ -764,33 +778,62 @@ class TrackingService : Service(), LocationListener {
             }
         }
 
+        serviceScope.launch(Dispatchers.IO) {
+            openRouterSttClient.follow(
+                kotlinx.coroutines.flow.combine(
+                    settingsRepository.observeString(com.bydmate.app.data.repository.SettingsRepository.KEY_OPENROUTER_API_KEY),
+                    settingsRepository.observeString(com.bydmate.app.data.repository.SettingsRepository.KEY_OPENROUTER_MODEL),
+                ) { a, b -> a to b },
+            )
+        }
+
         // Pre-warm the GigaAM recognizer (Task 5): building it now, off the main thread, means
-        // the first PTT's transcribe() doesn't pay the ~1.3 s cold model-load cost before the
-        // mic starts recording (field defect: first words swallowed). Fire-and-forget, gated on
-        // the voice toggle so we don't load a 226 MiB model for drivers who never enabled voice.
+        // the first PTT's transcribe() doesn't pay the ~1 s cold model-load cost before the mic
+        // starts recording (historically ~1.3 s for v3; field defect: first words swallowed).
+        // Fire-and-forget, gated on the voice toggle so we don't load the model for drivers who
+        // never enabled voice.
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
+                val voiceLang = com.bydmate.app.voice.VoiceLanguage.fromCode(
+                    getSharedPreferences("voice", Context.MODE_PRIVATE)
+                        .getString(com.bydmate.app.voice.VoiceLanguage.PREF_KEY, null),
+                )
+                val spec = asrModels.runnableSpec(voiceLang)
+                val selectedManager = spec?.let { asrModels.manager(it) }
+                val vadManager = asrModels.vadManager()
                 // A tripped guard means the last ASR model loads did not finish: a corrupt .onnx
                 // aborting the process from native code (SIGABRT, no Java exception), or just a
                 // process kill mid-load. The files are checked against their known-good hashes
                 // and deleted only when that check says they are bad (AsrGuardRecovery).
                 var outcome = com.bydmate.app.voice.AsrGuardRecovery.Outcome.NOT_TRIPPED
                 if (asrLoadGuard.isTripped()) {
-                    outcome = com.bydmate.app.voice.AsrGuardRecovery(
-                        asrLoadGuard, gigaAmModelManager,
-                        getSharedPreferences(com.bydmate.app.voice.AsrGuardRecovery.PREFS_NAME, Context.MODE_PRIVATE),
-                    ).run()
-                    Log.w(TAG, "ASR load guard tripped: $outcome")
+                    val journal = getSharedPreferences(
+                        com.bydmate.app.voice.AsrGuardRecovery.PREFS_NAME, Context.MODE_PRIVATE,
+                    )
+                    val recoverySpec = if (asrLoadGuard.isRecognizerTripped()) {
+                        asrLoadGuard.lastRecognizerSpecId()
+                            ?.let(com.bydmate.app.voice.AsrModelSpec::byId) ?: spec
+                    } else {
+                        null
+                    }
+                    val recoveryManager = recoverySpec?.let { asrModels.manager(it) }
+                    val recovery = if (recoveryManager != null) {
+                        com.bydmate.app.voice.AsrGuardRecovery(asrLoadGuard, recoveryManager, journal)
+                    } else {
+                        com.bydmate.app.voice.AsrGuardRecovery.vadOnly(asrLoadGuard, vadManager, journal)
+                    }
+                    outcome = recovery.run()
+                    Log.w(TAG, "ASR load guard tripped: $outcome (spec=${recoverySpec?.id ?: "vad"})")
                     Trace.event(TraceArea.VOICE, "asr-guard", "outcome" to outcome.name.lowercase())
                 }
-                val keptMark = gigaAmModelManager.unverifiedKeptBefore()
+                val keptMark = (selectedManager?.unverifiedKeptBefore() == true) || vadManager.vadUnverifiedKeptBefore()
                 if (!com.bydmate.app.voice.AsrGuardRecovery.warmUpAtStart(outcome, keptMark)) {
                     Log.i(TAG, "ASR pre-warm skipped: outcome=$outcome kept_mark=$keptMark, loads on the first voice press")
                     return@runCatching
                 }
                 if (voiceGate.isEnabled()) {
                     continuousAsr.warmUp()
-                    com.bydmate.app.voice.NluParser.warmUp()
+                    com.bydmate.app.voice.NluParser.warmUp(voiceLang)
                 }
             }
             // TTS guard: symmetric check in its own runCatching so ASR path is unaffected.
@@ -856,8 +899,24 @@ class TrackingService : Service(), LocationListener {
         serviceScope.launch { logTelegramSender.run() }
         // Car type (EV / DM-i hybrid): cache first, then a read round; the poll tick continues it.
         serviceScope.launch { vehicleKindMonitor.onServiceStart(System.currentTimeMillis()) }
-        // Car model code (AutoType): read once per process, logged for the DTC descriptions.
-        serviceScope.launch { com.bydmate.app.data.dtc.CarAutoType.read(helperClient) }
+        // Car model code (AutoType): read once per process, logged for the DTC descriptions
+        // and cached for the dashboard car visual.
+        serviceScope.launch {
+            com.bydmate.app.data.dtc.CarAutoType.read(helperClient)?.let { code ->
+                dashboardBackgroundStore.onAutoTypeDetected(code)
+            }
+        }
+        // Retry AutoType once the ADB helper channel reports OK if the startup read ran before
+        // the daemon was ready; DashboardBackgroundStore observes CarAutoType.detected directly.
+        serviceScope.launch {
+            adbVerdictMonitor.verdict.collect { verdict ->
+                if (verdict == com.bydmate.app.data.autoservice.AdbVerdict.OK &&
+                    com.bydmate.app.data.dtc.CarAutoType.detected.value == null
+                ) {
+                    com.bydmate.app.data.dtc.CarAutoType.read(helperClient)
+                }
+            }
+        }
         startPolling()
         startCameraMonitor()
         // Pushed fid values are laid into the live snapshot as they arrive; the poll above is
@@ -1060,14 +1119,16 @@ class TrackingService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // n=1 is the command that follows onCreate; later ones hit an already running service.
         val n = ++startCommands
-        val coldBoot = intent?.getBooleanExtra(AutostartTrace.KEY_COLD_BOOT, false) == true
+        val coldBoot = AutostartTrace.serviceColdBoot(
+            android.os.Build.VERSION.SDK_INT, intent != null, intent?.getBooleanExtra(AutostartTrace.KEY_COLD_BOOT, false) == true)
+        val quickBootOff = AutostartTrace.isQuickBootOffNow()
         Trace.event(TraceArea.APP, "service-trigger",
             "trigger" to AutostartTrace.startTrigger(intent != null, intent?.getStringExtra(AutostartTrace.EXTRA_TRIGGER)),
-            "n" to n, "cold_boot" to coldBoot)
+            "n" to n, "cold_boot" to coldBoot, "quickboot_off" to quickBootOff)
         val wasArmed = coldBootGuard.armed
         val interactive = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-        if (coldBootGuard.onStart(coldBoot, first = n == 1, interactive = interactive)) {
-            stopForColdBoot("screen_off_at_start")
+        if (coldBootGuard.onStart(coldBoot, first = n == 1, interactive = interactive, quickBootOff = quickBootOff)) {
+            stopForColdBoot(if (quickBootOff) "quickboot_off_at_start" else "screen_off_at_start")
             return START_NOT_STICKY
         }
         if (coldBootGuard.armed != wasArmed) Trace.event(TraceArea.APP, "cold-boot guard", "armed" to coldBootGuard.armed)
@@ -1075,12 +1136,13 @@ class TrackingService : Service(), LocationListener {
         return START_STICKY
     }
 
-    /** The head unit rebooted itself on a parked car: give back the wake lock and GPS, wait for the screen. */
+    /** The head unit rebooted itself on a parked car: give back the wake lock and GPS. */
     private fun stopForColdBoot(reason: String) {
+        if (coldBootStopIssued) return
+        coldBootStopIssued = true
         Log.i(TAG, "cold-boot guard: $reason, stopping")
         ChainLog.append(this, "cold-boot guard stop: $reason")
         Trace.event(TraceArea.APP, "service-stop", "reason" to "cold_boot", "at" to reason)
-        ColdBootDeferral.arm(this, "cold_boot_guard")
         stopSelf()
     }
 
@@ -1342,12 +1404,22 @@ class TrackingService : Service(), LocationListener {
         }
 
         wakeLockRenewer?.stop()
-        wakeLock?.let { if (it.isHeld) it.release() }
         instance = null
         _isRunning.value = false
         adbVerdictMonitor.onServiceStopped()
 
-        // Auto-restart via WorkManager (like BydConnect AutoRestartReceiver)
+        scheduleDestroyRestart()
+
+        Trace.flush()
+        super.onDestroy()
+    }
+
+    /** Auto-restart via WorkManager unless the cold-boot guard stopped the service on a parked car. */
+    private fun scheduleDestroyRestart() {
+        if (!coldBootGuard.restartOnDestroy()) {
+            Log.i(TAG, "Restart skipped on destroy (cold-boot guard stop)")
+            return
+        }
         try {
             val request = OneTimeWorkRequestBuilder<ServiceStartWorker>()
                 .setInputData(workDataOf(AutostartTrace.KEY_WORKER_SOURCE to AutostartTrace.SOURCE_SERVICE_DESTROYED))
@@ -1361,9 +1433,6 @@ class TrackingService : Service(), LocationListener {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to schedule restart: ${e.message}")
         }
-
-        Trace.flush()
-        super.onDestroy()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -1450,9 +1519,16 @@ class TrackingService : Service(), LocationListener {
                     // Before the snapshot goes out: the Tech panel maps temperatures by the
                     // verdict when it receives this very snapshot.
                     motorPresence.onSnapshot(data, SystemClock.elapsedRealtime())
-                    val carKmh = data.speed?.toDouble()
-                    if (coldBootGuard.armed && carKmh != null && carKmh >= ColdBootGuard.DRIVING_KMH) {
-                        mainHandler.post { disarmColdBootIfMoving(carKmh, "car") }
+                    if (coldBootGuard.armed) {
+                        val carKmh = data.speed?.toDouble()
+                        if (carKmh != null && carKmh >= ColdBootGuard.DRIVING_KMH) {
+                            mainHandler.post { disarmColdBootIfMoving(carKmh, "car") }
+                        } else if (AutostartTrace.isQuickBootOffNow()) {
+                            // Decided again on the main thread: a car start may disarm the guard first.
+                            mainHandler.post {
+                                if (coldBootGuard.onPoll(AutostartTrace.isQuickBootOffNow())) stopForColdBoot("quickboot_off")
+                            }
+                        }
                     }
                     _lastData.value = data
                     lastDataAtMs = System.currentTimeMillis()
@@ -1815,14 +1891,31 @@ class TrackingService : Service(), LocationListener {
         if (wifiRestoreCallback != null) return
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
-            // The network that last reported itself validated. onCapabilitiesChanged fires many
-            // times per connection, so only the transition into validated triggers an attempt.
+            // The network that last reported itself validated / IPv4-linked. Callbacks fire many
+            // times per connection, so only the first transition triggers an attempt.
             private var validated: Network? = null
+            private var linked: Network? = null
 
             override fun onAvailable(network: Network) {
                 serviceScope.launch {
                     runCatching { adbRestoreManager.attemptIfNeeded("wifi") }
                         .onFailure { Log.w(TAG, "ADB restore on wifi failed: ${it.message}") }
+                }
+            }
+
+            // Offline Wi-Fi (local router / modem with no internet) never gets VALIDATED, so an
+            // IPv4 link address is the reliable signal that WifiManager connectionInfo is ready.
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                val hasIpv4 = linkProperties.linkAddresses.any { it.address is java.net.Inet4Address }
+                if (!hasIpv4) {
+                    if (linked == network) linked = null
+                    return
+                }
+                if (linked == network) return
+                linked = network
+                serviceScope.launch {
+                    runCatching { adbRestoreManager.attemptIfNeeded("wifi_link") }
+                        .onFailure { Log.w(TAG, "ADB restore on wifi link failed: ${it.message}") }
                 }
             }
 
@@ -1845,6 +1938,7 @@ class TrackingService : Service(), LocationListener {
 
             override fun onLost(network: Network) {
                 if (validated == network) validated = null
+                if (linked == network) linked = null
             }
         }
         try {
@@ -1926,6 +2020,7 @@ class TrackingService : Service(), LocationListener {
         wakeLockRenewer = WakeLockRenewer(
             scope = serviceScope,
             acquire = { wakeLock?.acquire(WakeLockRenewer.TIMEOUT_MS) },
+            release = { wakeLock?.let { if (it.isHeld) it.release() } },
         ).also { it.start() }
     }
 
@@ -1949,8 +2044,12 @@ class TrackingService : Service(), LocationListener {
     // A no-op unless the cold-boot guard is armed: a normal drive with a dark screen is not touched.
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (!coldBootGuard.armed) return
             val interactive = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-            if (coldBootGuard.onScreenOff(interactive)) stopForColdBoot("screen_off")
+            val quickBootOff = AutostartTrace.isQuickBootOffNow()
+            if (coldBootGuard.onScreenOff(interactive, quickBootOff)) {
+                stopForColdBoot(if (quickBootOff) "quickboot_off" else "screen_off")
+            }
         }
     }
 
@@ -2067,6 +2166,9 @@ class TrackingService : Service(), LocationListener {
     private suspend fun starServiceNeeded(prefs: android.content.SharedPreferences): Boolean {
         // The split key is caught by the same a11y filter; without this a split-key-only car loses it on boot.
         if (splitPreferences.isSteeringKeyActive()) return true
+        // The ADB restore's dialog is confirmed by this service (#440): a car whose ADB dies on
+        // reboot needs it bound at boot even when no other feature uses it.
+        if (adbRestoreManager.isEnabled() && adbRestoreManager.isSupported()) return true
         val mirrorEnabled = prefs.getBoolean(ClusterProjectionManager.KEY_MIRROR_ENABLED, false)
         // Voice PTT depends on the same a11y service (SteeringWheelKeyService reads "voice" prefs
         // itself); without this, enabling Voice alone never re-binds the service (Finding 3).

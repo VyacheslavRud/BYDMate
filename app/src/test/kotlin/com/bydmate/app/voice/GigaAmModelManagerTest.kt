@@ -7,12 +7,20 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.BufferedSource
+import okio.buffer
+import okio.source
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +28,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
+@Suppress("LargeClass") // one manager, many disk and download sequences
 class GigaAmModelManagerTest {
 
     @get:Rule val tmp = TemporaryFolder()
@@ -36,7 +49,7 @@ class GigaAmModelManagerTest {
 
     /** Builds a tar.bz2 with the sherpa nemo-ctc archive layout under one top-level dir. */
     private fun makeArchive(entries: Map<String, String>): File {
-        val f = tmp.newFile("gigaam.tar.bz2")
+        val f = tmp.newFile()
         BZip2CompressorOutputStream(f.outputStream()).use { bz ->
             TarArchiveOutputStream(bz).use { tar ->
                 entries.forEach { (name, content) ->
@@ -71,11 +84,12 @@ class GigaAmModelManagerTest {
         filesDir: File,
         http: OkHttpClient,
         usableSpace: Long = Long.MAX_VALUE,
+        spec: AsrModelSpec = AsrModelSpec.GIGAAM_V3_RU,
     ): GigaAmModelManager {
         val ctx = mockk<Context>()
         every { ctx.filesDir } returns filesDir
         every { ctx.cacheDir } returns filesDir
-        return GigaAmModelManager(ctx, http, usableSpace = { usableSpace })
+        return GigaAmModelManager(ctx, http, usableSpace = { usableSpace }, spec = spec)
     }
 
     // --- Step 1 (a, b): isReady() on an empty dir vs. all 3 files present ---
@@ -153,15 +167,19 @@ class GigaAmModelManagerTest {
     }
 
     @Test
-    fun `delete removes the model dir and the vad file`() = runBlocking {
+    fun `delete removes the v3 model dir and keeps the shared vad file`() = runBlocking {
         val filesDir = tmp.newFolder("files6")
         val m = manager(filesDir)
         val dir = File(filesDir, "asr/gigaam-v3-ru").apply { mkdirs() }
         File(dir, "model.int8.onnx").writeText("x")
         val vad = File(filesDir, "asr/silero_vad.onnx").apply { writeText("v") }
+
         m.delete()
+
         assertFalse(dir.exists())
-        assertFalse(vad.exists())
+        assertTrue(vad.exists())
+        val v4 = managerWith(filesDir, OkHttpClient(), spec = AsrModelSpec.GIGAAM_V4_RU_EN)
+        assertTrue(v4.isVadReady())
     }
 
     @Test
@@ -538,13 +556,17 @@ class GigaAmModelManagerTest {
         val ctx = mockk<Context>()
         every { ctx.filesDir } returns filesDir
         every { ctx.cacheDir } returns filesDir
-        val m = GigaAmModelManager(ctx, clientFor(archive, "v".toByteArray())) {
-            if (staleArchive.exists() || staleStaging.exists()) {
-                GigaAmModelManager.REQUIRED_FREE_BYTES - 1
-            } else {
-                GigaAmModelManager.REQUIRED_FREE_BYTES
-            }
-        }
+        val m = GigaAmModelManager(
+            ctx,
+            clientFor(archive, "v".toByteArray()),
+            usableSpace = {
+                if (staleArchive.exists() || staleStaging.exists()) {
+                    GigaAmModelManager.REQUIRED_FREE_BYTES - 1
+                } else {
+                    GigaAmModelManager.REQUIRED_FREE_BYTES
+                }
+            },
+        )
 
         assertTrue(m.download { _, _ -> }.isSuccess)
         assertTrue(m.isReady())
@@ -563,5 +585,334 @@ class GigaAmModelManagerTest {
         assertTrue(m.download { _, _ -> }.isFailure)
         assertTrue(m.isReady())
         assertEquals("existing-onnx", File(dir, "model.int8.onnx").readText())
+    }
+
+    // --- Round C: multi-spec ASR (v4 EN/RU) + archive SHA-256 + shared VAD ---
+
+    @Test
+    fun `v4 spec downloads into gigaam-v4-ru-en without touching v3 dir`() = runBlocking {
+        val filesDir = tmp.newFolder("files_v4_ok")
+        val v3Dir = File(filesDir, "asr/gigaam-v3-ru").apply { mkdirs() }
+        File(v3Dir, "model.int8.onnx").writeText("existing-v3")
+        File(v3Dir, "tokens.txt").writeText("v3-tokens")
+
+        val archive = makeArchive(mapOf(
+            "top/model.int8.onnx" to "onnx-v4",
+            "top/tokens.txt" to "tokens-v4",
+        ))
+        val v4Url = "https://example.test/gigaam-v4.tar.bz2"
+        val v4Spec = AsrModelSpec.GIGAAM_V4_RU_EN.copy(
+            url = v4Url,
+            archiveSha256 = GigaAmModelManager.sha256(archive),
+        )
+        val m = managerWith(filesDir, clientFor(archive, "vad-bytes".toByteArray()), spec = v4Spec)
+
+        val result = m.download { _, _ -> }
+
+        assertTrue(result.isSuccess)
+        assertTrue(m.isModelReady())
+        assertTrue(m.isReady())
+        assertTrue(m.modelPath().endsWith("asr/gigaam-v4-ru-en/model.int8.onnx"))
+        assertTrue(m.tokensPath().endsWith("asr/gigaam-v4-ru-en/tokens.txt"))
+        assertEquals("onnx-v4", File(m.modelPath()).readText())
+        assertEquals("tokens-v4", File(m.tokensPath()).readText())
+        assertEquals("existing-v3", File(v3Dir, "model.int8.onnx").readText())
+        assertEquals("v3-tokens", File(v3Dir, "tokens.txt").readText())
+    }
+
+    @Test
+    fun `v4 spec download fails on archive SHA-256 mismatch and leaves no model or staging dir`() = runBlocking {
+        val filesDir = tmp.newFolder("files_v4_bad_sha")
+        val archive = makeArchive(mapOf(
+            "top/model.int8.onnx" to "onnx-v4",
+            "top/tokens.txt" to "tokens-v4",
+        ))
+        val v4Spec = AsrModelSpec.GIGAAM_V4_RU_EN.copy(
+            url = "https://example.test/gigaam-v4.tar.bz2",
+            archiveSha256 = "0".repeat(64),
+        )
+        val m = managerWith(filesDir, clientFor(archive, "vad-bytes".toByteArray()), spec = v4Spec)
+
+        val result = m.download { _, _ -> }
+
+        assertTrue(result.isFailure)
+        assertFalse(m.isModelReady())
+        assertFalse(File(filesDir, "asr/gigaam-v4-ru-en").exists())
+        assertFalse(File(filesDir, "asr/.staging-gigaam-v4-ru-en").exists())
+    }
+
+    @Test
+    fun `v4 download reuses shared VAD downloaded by v3 without requesting VAD URL again`() = runBlocking {
+        val filesDir = tmp.newFolder("files_shared_vad")
+        val v3Archive = makeArchive(mapOf("top/model.int8.onnx" to "v3", "top/tokens.txt" to "v3t"))
+        val v4Archive = makeArchive(mapOf("top/model.int8.onnx" to "v4", "top/tokens.txt" to "v4t"))
+        val v4Url = "https://example.test/gigaam-v4.tar.bz2"
+        val v4Spec = AsrModelSpec.GIGAAM_V4_RU_EN.copy(
+            url = v4Url,
+            archiveSha256 = GigaAmModelManager.sha256(v4Archive),
+        )
+        val counts = mutableMapOf<String, Int>()
+        val http = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                counts[url] = (counts[url] ?: 0) + 1
+                val bytes = when (url) {
+                    GigaAmModelManager.VAD_URL -> "vad-bytes".toByteArray()
+                    v4Url -> v4Archive.readBytes()
+                    else -> v3Archive.readBytes()
+                }
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK")
+                    .body(bytes.toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val v3 = managerWith(filesDir, http)
+        assertTrue(v3.download { _, _ -> }.isSuccess)
+        assertEquals(1, counts[GigaAmModelManager.VAD_URL])
+
+        val v4 = managerWith(filesDir, http, spec = v4Spec)
+        assertTrue(v4.isVadReady())
+        assertFalse(v4.isModelReady())
+
+        assertTrue(v4.download { _, _ -> }.isSuccess)
+        assertTrue(v4.isReady())
+        assertEquals(1, counts[GigaAmModelManager.VAD_URL])
+    }
+
+    @Test
+    fun `downloadVad fetches only VAD URL and marks vadReady without marking modelReady`() = runBlocking {
+        val filesDir = tmp.newFolder("files_vad_only")
+        val requestedUrls = mutableListOf<String>()
+        val http = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                requestedUrls += url
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK")
+                    .body("vad-bytes".toByteArray().toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }
+            .build()
+        val m = managerWith(filesDir, http)
+
+        val result = m.downloadVad { }
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(GigaAmModelManager.VAD_URL), requestedUrls)
+        assertTrue(m.isVadReady())
+        assertFalse(m.isModelReady())
+        assertFalse(m.isReady())
+    }
+
+    @Test
+    fun `v4 storage precheck uses spec requiredFreeBytes`() = runBlocking {
+        val filesDir = tmp.newFolder("files_v4_space")
+        val archive = makeArchive(mapOf("top/model.int8.onnx" to "v4", "top/tokens.txt" to "v4t"))
+        val v4Spec = AsrModelSpec.GIGAAM_V4_RU_EN.copy(
+            url = "https://example.test/gigaam-v4.tar.bz2",
+            archiveSha256 = GigaAmModelManager.sha256(archive),
+        )
+        val m = managerWith(
+            filesDir,
+            clientFor(archive, "vad-bytes".toByteArray()),
+            usableSpace = 100L * 1024 * 1024,
+            spec = v4Spec,
+        )
+
+        val result = m.download { _, _ -> }
+
+        val error = result.exceptionOrNull()
+        assertTrue("expected InsufficientStorageException, got $error", error is GigaAmModelManager.InsufficientStorageException)
+        error as GigaAmModelManager.InsufficientStorageException
+        assertEquals(450L * 1024 * 1024, error.requiredBytes)
+        assertEquals(100L * 1024 * 1024, error.availableBytes)
+    }
+
+    @Test
+    fun `concurrent v4 download and v3 downloadVad do not collide on VAD temp file`() = runBlocking {
+        val filesDir = tmp.newFolder("files_vad_concurrent")
+        val v4Archive = makeArchive(mapOf("top/model.int8.onnx" to "v4", "top/tokens.txt" to "v4t"))
+        val v4Url = "https://example.test/gigaam-v4.tar.bz2"
+        val v4Spec = AsrModelSpec.GIGAAM_V4_RU_EN.copy(
+            url = v4Url,
+            archiveSha256 = GigaAmModelManager.sha256(v4Archive),
+        )
+        val vadBytes = "full-silero-vad-payload-bytes-0123456789".toByteArray()
+        val splitAt = 12
+        val vadCallCount = AtomicInteger(0)
+        val v4VadInProgress = CountDownLatch(1)
+        val releaseV4Vad = CountDownLatch(1)
+
+        val http = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                val body: ResponseBody = when (url) {
+                    v4Url -> v4Archive.readBytes().toResponseBody("application/octet-stream".toMediaType())
+                    GigaAmModelManager.VAD_URL -> if (vadCallCount.incrementAndGet() == 1) {
+                        val stream = object : InputStream() {
+                            private var stage = 0
+                            override fun read(): Int = throw UnsupportedOperationException()
+                            override fun read(b: ByteArray, off: Int, len: Int): Int = when (stage) {
+                                0 -> {
+                                    stage = 1
+                                    vadBytes.copyInto(b, off, 0, splitAt)
+                                    splitAt
+                                }
+                                1 -> {
+                                    v4VadInProgress.countDown()
+                                    check(releaseV4Vad.await(5, TimeUnit.SECONDS)) { "timed out waiting to release v4 VAD" }
+                                    stage = 2
+                                    val rest = vadBytes.size - splitAt
+                                    vadBytes.copyInto(b, off, splitAt, vadBytes.size)
+                                    rest
+                                }
+                                else -> -1
+                            }
+                        }
+                        object : ResponseBody() {
+                            override fun contentType(): MediaType = "application/octet-stream".toMediaType()
+                            override fun contentLength(): Long = vadBytes.size.toLong()
+                            override fun source(): BufferedSource = stream.source().buffer()
+                        }
+                    } else {
+                        vadBytes.toResponseBody("application/octet-stream".toMediaType())
+                    }
+                    else -> error("unexpected URL: $url")
+                }
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK")
+                    .body(body)
+                    .build()
+            }
+            .build()
+
+        val models = AsrModels { spec -> managerWith(filesDir, http, spec = spec) }
+        val v3 = models.vadManager()
+        val v4 = models.manager(v4Spec)
+
+        val v4Job = async(Dispatchers.IO) { v4.download { _, _ -> } }
+        assertTrue("v4 VAD download never started", v4VadInProgress.await(5, TimeUnit.SECONDS))
+
+        val v3Result = v3.downloadVad { }
+        releaseV4Vad.countDown()
+        val v4Result = v4Job.await()
+
+        assertTrue("v3 downloadVad failed: ${v3Result.exceptionOrNull()}", v3Result.isSuccess)
+        assertTrue("v4 download failed: ${v4Result.exceptionOrNull()}", v4Result.isSuccess)
+        assertArrayEquals(vadBytes, File(v4.vadPath()).readBytes())
+        assertEquals(GigaAmModelManager.Integrity.INTACT, v4.verifyIntegrity())
+        assertEquals(GigaAmModelManager.Integrity.INTACT, v3.verifyVadIntegrity())
+    }
+
+    @Test
+    fun `download fetches only VAD URL when model files are already on disk`() = runBlocking {
+        val filesDir = tmp.newFolder("files_model_present_no_vad")
+        val dir = File(filesDir, "asr/gigaam-v3-ru").apply { mkdirs() }
+        File(dir, "model.int8.onnx").writeText("existing-onnx")
+        File(dir, "tokens.txt").writeText("existing-tokens")
+
+        val vadBytes = "vad-bytes".toByteArray()
+        val requestedUrls = mutableListOf<String>()
+        val http = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                requestedUrls += url
+                val bytes = if (url == GigaAmModelManager.VAD_URL) vadBytes else "unexpected".toByteArray()
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK")
+                    .body(bytes.toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }
+            .build()
+        val m = managerWith(filesDir, http)
+        assertTrue(m.isModelReady())
+        assertFalse(m.isVadReady())
+
+        val result = m.download { _, _ -> }
+
+        assertTrue(result.isSuccess)
+        assertTrue(m.isReady())
+        assertEquals(listOf(GigaAmModelManager.VAD_URL), requestedUrls)
+        assertArrayEquals(vadBytes, File(m.vadPath()).readBytes())
+    }
+
+    // --- Round 2 fixes: hasLoadedOk() and hasFilesOnDisk() ---
+
+    @Test
+    fun `hasLoadedOk is false after download, true after model integrity record, and false after delete or dir removal`() = runBlocking {
+        val filesDir = tmp.newFolder("files_has_loaded_ok")
+        val archive = makeArchive(mapOf(
+            "top/model.int8.onnx" to "onnx-bytes",
+            "top/tokens.txt" to "tokens",
+        ))
+        val m = managerWith(filesDir, clientFor(archive, "vad-bytes".toByteArray()))
+
+        assertFalse(m.hasLoadedOk())
+        assertTrue(m.download { _, _ -> }.isSuccess)
+        assertFalse("download alone must not mark the model as loaded", m.hasLoadedOk())
+
+        m.recordIntegrityIfMissing(model = true)
+        assertTrue(m.hasLoadedOk())
+
+        m.delete()
+        assertFalse(m.hasLoadedOk())
+
+        // Re-seed a complete dir, mark loaded, then remove the dir behind the manager's back.
+        val dir = File(filesDir, "asr/gigaam-v3-ru").apply { mkdirs() }
+        File(dir, "model.int8.onnx").writeText("onnx-bytes")
+        File(dir, "tokens.txt").writeText("tokens")
+        m.recordIntegrityIfMissing(model = true)
+        assertTrue(m.hasLoadedOk())
+
+        dir.deleteRecursively()
+        assertFalse("missing model dir must not report hasLoadedOk", m.hasLoadedOk())
+    }
+
+    @Test
+    fun `hasFilesOnDisk detects partial model, staging, and v3-only legacy v2 leftovers until delete`() = runBlocking {
+        val filesDir = tmp.newFolder("files_on_disk")
+        val v3 = managerWith(filesDir, OkHttpClient(), spec = AsrModelSpec.GIGAAM_V3_RU)
+        val v4 = managerWith(filesDir, OkHttpClient(), spec = AsrModelSpec.GIGAAM_V4_RU_EN)
+        assertFalse(v3.hasFilesOnDisk())
+        assertFalse(v4.hasFilesOnDisk())
+
+        // Partial (incomplete) model dir counts as files on disk.
+        val v3Dir = File(filesDir, "asr/gigaam-v3-ru").apply { mkdirs() }
+        File(v3Dir, "model.int8.onnx").writeText("partial")
+        assertTrue(v3.hasFilesOnDisk())
+        v3.delete()
+        assertFalse(v3.hasFilesOnDisk())
+
+        // Staging dir counts as files on disk.
+        val v4Staging = File(filesDir, "asr/.staging-gigaam-v4-ru-en").apply { mkdirs() }
+        assertTrue(v4.hasFilesOnDisk())
+        v4.delete()
+        assertFalse(v4.hasFilesOnDisk())
+        assertFalse(v4Staging.exists())
+
+        // Legacy v2 dir and its staging count for v3 only, never for v4.
+        val legacy = File(filesDir, "asr/gigaam-v2-ru").apply { mkdirs() }
+        assertTrue(v3.hasFilesOnDisk())
+        assertFalse(v4.hasFilesOnDisk())
+        v3.delete()
+        assertFalse(v3.hasFilesOnDisk())
+        assertFalse(legacy.exists())
+
+        val legacyStaging = File(filesDir, "asr/.staging-gigaam-v2-ru").apply { mkdirs() }
+        assertTrue(v3.hasFilesOnDisk())
+        assertFalse(v4.hasFilesOnDisk())
+        v3.delete()
+        assertFalse(v3.hasFilesOnDisk())
+        assertFalse(legacyStaging.exists())
     }
 }

@@ -26,6 +26,7 @@ class AlicePollingManager @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val sharedAdaptiveLoop: com.bydmate.app.data.loop.SharedAdaptiveLoop,
     private val vehicleApi: VehicleApi,
+    private val actionDispatcher: ActionDispatcher,
 ) {
     // Fast client with short timeouts for polling (main httpClient has 15s)
     private val pollClient = OkHttpClient.Builder()
@@ -78,7 +79,7 @@ class AlicePollingManager @Inject constructor(
 
     val isRunning: Boolean get() = pollingJob?.isActive == true
 
-    private suspend fun poll() {
+    internal suspend fun poll() {
         val endpoint = settingsRepository.getString(SettingsRepository.KEY_ALICE_ENDPOINT, "")
         val apiKey = settingsRepository.getString(SettingsRepository.KEY_ALICE_API_KEY, "")
         if (endpoint.isBlank() || apiKey.isBlank()) return
@@ -118,12 +119,13 @@ class AlicePollingManager @Inject constructor(
             val id = cmd.getString("id")
             val command = cmd.getString("command")
             Log.i(TAG, "Executing: '$command' (id=$id)")
-            // Alice bypasses ActionDispatcher (raw vehicleApi), so the door-unlock
-            // speed gate is applied here explicitly. Ack anyway so VPS won't retry.
+            // Alice bypasses ActionDispatcher.dispatch (raw vehicleApi), so run the exact same
+            // fresh-speed safety gate (windows, sunroof, frunk, unlock, terrain modes, forbidden
+            // patterns; never trusts a stale poll snapshot). Ack anyway so VPS won't retry.
             // Log-only path — the BlockReason is never shown to a user, so it is not localized.
-            val unlockBlock = ActionDispatcher.unlockGateBlockReason(command, latestData?.speed)
-            if (unlockBlock != null) {
-                Log.w(TAG, "Blocked: '$command' → $unlockBlock")
+            val block = actionDispatcher.gateCommand(command)
+            if (block != null) {
+                Log.w(TAG, "Blocked: '$command' → $block")
                 ackIds.add(id)
                 continue
             }
