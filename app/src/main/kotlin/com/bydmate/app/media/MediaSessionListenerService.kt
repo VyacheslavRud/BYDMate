@@ -10,6 +10,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.bydmate.app.diagnostics.Trace
 import com.bydmate.app.diagnostics.TraceArea
+import com.bydmate.app.navdata.NavA11yFeed
 import com.bydmate.app.navdata.NavGuidanceHub
 import com.bydmate.app.navdata.NavPackages
 import com.bydmate.app.navdata.UnknownManeuverGate
@@ -110,8 +111,17 @@ class MediaSessionListenerService : NotificationListenerService() {
     // along with the navi mirror. Notification shape is not contractual, so parsing
     // failures must degrade to "no route info", never to a crash. The rich parse renders
     // views (waits up to 3 s) - it runs on the lane thread, never here.
+    private var wazeKey: String? = null
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         runCatching {
+            if (sbn.packageName in NavPackages.WAZE) {
+                if (!NavA11yFeed.wazeFeeds() || isMediaNotification(sbn.notification)) return
+                val guidance = WazeNotification.read(sbn.notification, naviResourceResolver(sbn.packageName)) ?: return
+                wazeKey = sbn.key
+                NavGuidanceHub.update(guidance, NavGuidanceHub.Source.NOTIFICATION)
+                return
+            }
             if (sbn.packageName !in NavPackages.GUIDANCE_SOURCES) return
             val notification = sbn.notification
             val pkg = sbn.packageName
@@ -138,6 +148,13 @@ class MediaSessionListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
         runCatching {
+            if (sbn.packageName in NavPackages.WAZE) {
+                if (wazeKey != null && sbn.key == wazeKey) {
+                    wazeKey = null
+                    NavGuidanceHub.wazeNotificationRemoved()
+                }
+                return
+            }
             if (sbn.packageName !in NavPackages.GUIDANCE_SOURCES) return
             // Donor removal semantics: never deactivate immediately - Navigator
             // flickers its notification on refresh. The debounced grace check runs

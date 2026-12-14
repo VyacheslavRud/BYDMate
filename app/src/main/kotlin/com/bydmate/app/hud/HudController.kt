@@ -241,7 +241,7 @@ class HudController @Inject constructor(
 
     /** A route ways 2 and 3 act on: a Waze route was validated with the frames alone, so it raises
      *  no status and writes no CAN field. */
-    private fun wayRouteGuided(): Boolean = NavGuidanceHub.snapshot().active && !NavGuidanceHub.wazeRoute
+    private fun wayRouteGuided(): Boolean = NavGuidanceHub.snapshot().let { it.active && !it.waze }
 
     /** Ways 2 and 3 only: they write while the arming holds a guided route's status up. */
     private fun startChannels(b: HudSomeIpBridge): HudWayChannels? {

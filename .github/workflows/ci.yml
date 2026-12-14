@@ -30,6 +30,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: Personal Dev APK and unit tests
+        run: ./gradlew :app:assembleDev :app:testDevUnitTest --max-workers=1 --stacktrace
+
       - name: Android Lint
         run: ./gradlew :app:lintDebug --stacktrace
 

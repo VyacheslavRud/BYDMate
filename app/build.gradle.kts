@@ -87,14 +87,9 @@ android {
 
     sourceSets {
         // MigrationTestHelper (Robolectric) resolves schemas via merged variant
-        // assets — not the "test" sourceSet. Both debug and release need them
-        // so testDebugUnitTest AND testReleaseUnitTest can find Migration*Test
-        // schemas. ~50KB extra in release APK is acceptable (sideload only).
-        getByName("debug") {
-            assets.srcDirs("$projectDir/schemas")
-        }
-        getByName("release") {
-            assets.srcDirs("$projectDir/schemas")
+        // assets, including the personal Dev build.
+        for (variant in listOf("debug", "dev", "release")) {
+            getByName(variant).assets.srcDirs("$projectDir/schemas")
         }
     }
 

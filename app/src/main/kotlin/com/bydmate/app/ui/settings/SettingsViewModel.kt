@@ -290,7 +290,7 @@ data class SettingsUiState(
     val agentGender: String = "m",
     val voiceLanguage: String = VoiceLanguage.RU.code,
     /** #190: which map app the navigate action opens — "yandex" (default) or "dgis". */
-    val routeNavigator: String = com.bydmate.app.data.automation.RouteNavigatorUris.YANDEX,
+    val routeNavigator: String = com.bydmate.app.data.automation.RouteNavigatorUris.normalize(null),
     /** Long-term facts the agent remembered about the driver (DriverMemory). */
     val agentMemoryFacts: List<String> = emptyList(),
     val agentMemorySlots: Map<com.bydmate.app.agent.DriverMemory.Slot, String> = emptyMap(),

@@ -11,7 +11,7 @@ import com.bydmate.app.diagnostics.TraceArea
  *
  *  Semantics (donor-derived):
  *  - field-wise merge: a partial update never wipes known values;
- *  - active expires 90 s after the last update of any source;
+ *  - Waze owns a bounded 12 s session. Other sources expire after 90 s;
  *  - speed limit has its own 30 s freshness (a limit sign must not outlive its road);
  *  - the maneuver has its own 30 s freshness (a passed turn must not outlive its balloon),
  *    counted only once a source spoke without a maneuver: silent sources expire nothing (#301);
@@ -31,6 +31,8 @@ import com.bydmate.app.diagnostics.TraceArea
 object NavGuidanceHub {
     private const val TAG = "NavGuidanceHub"
     const val ACTIVE_TIMEOUT_MS = 90_000L
+    // Two missed 5 s window reads plus scheduling slack. Empty windows never renew a turn.
+    const val WAZE_TIMEOUT_MS = 12_000L
     const val SPEED_LIMIT_TIMEOUT_MS = 30_000L
     /** Maneuver freshness. The donor holds an a11y maneuver 10 s (20 s while a distance
      *  is known) and then falls back to its SEPARATE notification-enum maneuver; here both
@@ -71,6 +73,8 @@ object NavGuidanceHub {
         val cameraDistanceMeters: Int = 0,
         val cameraIconPng: ByteArray? = null,
         // Where the held maneuver was read (#294): Source name and the raw input behind the code.
+        val waze: Boolean = false,
+        val visualEpoch: Long = 0L,
         val maneuverSource: String = "",
         val maneuverRaw: String = "",
     )
@@ -110,11 +114,9 @@ object NavGuidanceHub {
      *  NavA11yFeed.wazeFeeds. */
     @Volatile var hudWay: Int = 0
 
-    /** The active route is Waze's (NavA11yFeed): only the SOME/IP frames act on it, never ways 2/3 or
-     *  Channel A. Set from the read that starts a route, then by any Waze read [update] takes, and held
-     *  until the route ends; cleared by a route a notification starts. */
-    @Volatile var wazeRoute: Boolean = false
-        private set
+    /** Always publish the owner together with the guidance it owns. */
+    val wazeRoute: Boolean get() = current.waze
+    private var visualEpoch = 0L
 
     /** [hudWay] label of the gateway-less path (#301, Amap adapter to the cluster card); not a way from settings. */
     const val WAY_AMAP_CLUSTER = 10
@@ -148,7 +150,7 @@ object NavGuidanceHub {
 
     /** Returns a deactivated copy with PNG/camera fields cleared. Used in all places
      *  where active is set to false so HUD/agent never see a stale camera overlay. */
-    private fun deactivated(s: Snapshot): Snapshot = s.copy(
+    private fun deactivated(s: Snapshot): Snapshot = if (s.waze) Snapshot() else s.copy(
         active = false,
         maneuverPng = null,
         cameraAlert = "",
@@ -161,12 +163,13 @@ object NavGuidanceHub {
     @Synchronized
     fun snapshot(nowMs: Long = System.currentTimeMillis()): Snapshot {
         var s = current
-        if (s.active && nowMs - s.lastUpdateMs > ACTIVE_TIMEOUT_MS) {
+        val timeout = if (s.waze) WAZE_TIMEOUT_MS else ACTIVE_TIMEOUT_MS
+        if (s.active && nowMs - s.lastUpdateMs > timeout) {
             val ended = s
             s = deactivated(s)
             current = s
-            Log.i(TAG, "guidance inactive: no source updated for ${ACTIVE_TIMEOUT_MS / 1000}s")
-            traceOff(OFF_SILENCE, ended, nowMs)
+            Log.i(TAG, "guidance inactive: no source updated for ${timeout / 1000}s")
+            traceOff(if (ended.waze) "waze-silence" else OFF_SILENCE, ended, nowMs)
         }
         if (s.speedLimit > 0 && nowMs - s.speedLimitMs > SPEED_LIMIT_TIMEOUT_MS) {
             s = s.copy(speedLimit = 0)
@@ -184,7 +187,7 @@ object NavGuidanceHub {
             }
             s = s.copy(maneuverGaode = 0, maneuverPng = null, maneuverSource = "", maneuverRaw = "")
             current = s
-            Log.i(TAG, "maneuver expired: no maneuver read for ${MANEUVER_TIMEOUT_MS / 1000}s")
+            Log.i(TAG, "maneuver expired: no maneuver read for ${(nowMs - s.maneuverGaodeMs) / 1000}s")
         }
         return s
     }
@@ -192,6 +195,7 @@ object NavGuidanceHub {
     /** The held maneuver is past [MANEUVER_TIMEOUT_MS] and a source spoke without one since it
      *  was read (#301); a route that ended takes its maneuver with it either way. */
     private fun maneuverExpired(s: Snapshot, nowMs: Long): Boolean {
+        if (s.waze) return s.maneuverGaode > 0 && nowMs - s.maneuverGaodeMs > WAZE_TIMEOUT_MS
         if (s.maneuverGaode <= 0 || nowMs - s.maneuverGaodeMs <= MANEUVER_TIMEOUT_MS) return false
         return maneuverExpiryArmed || !s.active
     }
@@ -202,8 +206,9 @@ object NavGuidanceHub {
 
     @Synchronized
     fun update(data: NavGuidance, source: Source, nowMs: Long = System.currentTimeMillis()) {
+        val clean = baseForRead(data.waze, source, nowMs) ?: return
         val prev = dropOnDistanceJump(
-            dropOnStreetChange(current, data.maneuverGaode, if (data.roadIsNextStreet) data.road else "", source),
+            dropOnStreetChange(clean, data.maneuverGaode, if (data.roadIsNextStreet) data.road else "", source),
             data.maneuverGaode, data.distanceMeters, source, nowMs,
         )
         maneuverExpiryArmed = data.maneuverGaode <= 0
@@ -217,21 +222,9 @@ object NavGuidanceHub {
         }
         if (source == Source.A11Y) stats.a11yGuidance++
         countRead(prev, data.maneuverGaode, data.distanceMeters)
-        current = prev.copy(
-            active = true,
-            maneuverGaode = if (data.maneuverGaode > 0) data.maneuverGaode else prev.maneuverGaode,
-            maneuverGaodeMs = if (data.maneuverGaode > 0) nowMs else prev.maneuverGaodeMs,
-            maneuverSource = if (data.maneuverGaode > 0) source.label() else prev.maneuverSource,
-            maneuverRaw = if (data.maneuverGaode > 0) data.maneuverRaw else prev.maneuverRaw,
-            distanceMeters = if (data.distanceMeters > 0) data.distanceMeters else prev.distanceMeters,
-            road = data.road.ifEmpty { prev.road },
-            etaSeconds = if (data.etaSeconds > 0) data.etaSeconds else prev.etaSeconds,
-            totalDistMeters = if (data.totalDistMeters > 0) data.totalDistMeters else prev.totalDistMeters,
-            speedLimit = if (data.speedLimit > 0) data.speedLimit else prev.speedLimit,
-            speedLimitMs = if (data.speedLimit > 0) nowMs else prev.speedLimitMs,
-            lastUpdateMs = nowMs,
-        )
-        noteWazeRead(started, data.waze)
+        val base = if (data.waze) wazeStep(clean, prev, data) else prev
+        current = merged(base, data, source, nowMs)
+        if (source == Source.NOTIFICATION) lastNotifMs = nowMs
         if (source == Source.A11Y) {
             lastA11yMs = nowMs
             lastA11yUndescribed = data.maneuverUndescribed
@@ -239,10 +232,57 @@ object NavGuidanceHub {
         }
     }
 
-    /** [wazeRoute] after an [update]: taken from the read that [started] the route, then held for the
-     *  whole route once a Waze read joined it, so alternating Yandex reads do not flip ways 2/3. */
-    private fun noteWazeRead(started: Boolean, waze: Boolean) {
-        wazeRoute = if (started) waze else wazeRoute || waze
+    private fun baseForRead(waze: Boolean, source: Source, nowMs: Long): Snapshot? {
+        val old = if (current.waze) snapshot(nowMs) else current
+        val switched = old.active && old.waze != waze
+        if (source == Source.NOTIFICATION && old.active) {
+            val windowFresh = lastA11yMs > 0 && nowMs - lastA11yMs <= A11Y_PRIORITY_MS
+            if (switched || (waze && windowFresh)) return null
+        }
+        if (switched) traceOff("navigator-changed", old, nowMs)
+        if (!switched && (old.active || !waze)) return old
+        nextStreet = ""
+        distanceSource = null
+        lastA11yMs = 0L
+        lastNotifMs = 0L
+        lastA11yUndescribed = false
+        return Snapshot()
+    }
+
+    /** Invalidate pending image callbacks on a new step or an authoritative text instruction. */
+    private fun wazeStep(old: Snapshot, prev: Snapshot, data: NavGuidance): Snapshot {
+        val changedTurn = data.maneuverGaode > 0 && data.maneuverGaode != prev.maneuverGaode
+        val newStreet = data.roadIsNextStreet && data.road.isNotEmpty() && data.road != prev.road
+        val newStep = changedTurn || newStreet || old.maneuverGaode != prev.maneuverGaode
+        if (!prev.active || newStep || data.maneuverGaode > 0) visualEpoch++
+        return prev.copy(visualEpoch = visualEpoch, road = if (newStep) "" else prev.road)
+    }
+
+    private fun merged(prev: Snapshot, data: NavGuidance, source: Source, nowMs: Long): Snapshot {
+        return prev.copy(
+            active = true,
+            waze = data.waze,
+            maneuverGaode = if (data.maneuverGaode > 0) data.maneuverGaode else prev.maneuverGaode,
+            maneuverGaodeMs = if (data.maneuverGaode > 0) nowMs else prev.maneuverGaodeMs,
+            maneuverSource = if (data.maneuverGaode > 0) source.label() else prev.maneuverSource,
+            maneuverRaw = if (data.maneuverGaode > 0) data.maneuverRaw else prev.maneuverRaw,
+            distanceMeters = if (data.waze || data.distanceMeters > 0) data.distanceMeters else prev.distanceMeters,
+            road = data.road.ifEmpty { prev.road },
+            etaSeconds = if (data.etaSeconds > 0) data.etaSeconds else prev.etaSeconds,
+            totalDistMeters = if (data.totalDistMeters > 0) data.totalDistMeters else prev.totalDistMeters,
+            speedLimit = if (data.speedLimit > 0) data.speedLimit else prev.speedLimit,
+            speedLimitMs = if (data.speedLimit > 0) nowMs else prev.speedLimitMs,
+            lastUpdateMs = nowMs,
+        )
+    }
+
+    /** A removal for a stale notification must never end a route fed by a live Waze window. */
+    @Synchronized
+    internal fun wazeNotificationRemoved(nowMs: Long = System.currentTimeMillis()) {
+        val s = current
+        if (!s.waze || lastNotifMs <= lastA11yMs) return
+        current = deactivated(s)
+        traceOff("waze-notification-removed", s, nowMs)
     }
 
     /**
@@ -260,6 +300,7 @@ object NavGuidanceHub {
         // Activating the hub on that carries no maneuver/distance, so displayDistance()
         // clamps 0 up to its 11 m floor and the HUD flashes a bogus "11m". A truly empty
         // update must be a no-op: leave active/lastUpdateMs untouched.
+        if (current.waze && snapshot(nowMs).active) return
         if (rich.maneuverGaode == 0 && rich.distanceMeters == 0 && rich.road.isEmpty() &&
             rich.etaSeconds == 0 && rich.totalDistMeters == 0 && rich.cameraAlert.isEmpty()
         ) {
@@ -270,13 +311,12 @@ object NavGuidanceHub {
         val prev = current
         if (!prev.active) {
             Log.i(TAG, "guidance active (source=NOTIFICATION)")
-            wazeRoute = false
             traceOn(Source.NOTIFICATION, nowMs)
         } else {
             stats.refreshed(nowMs - prev.lastUpdateMs)
         }
         lastNotifMs = nowMs
-        val a11yFresh = lastA11yMs != 0L && nowMs - lastA11yMs <= A11Y_PRIORITY_MS
+        val a11yFresh = prev.active && lastA11yMs != 0L && nowMs - lastA11yMs <= A11Y_PRIORITY_MS
         val arrowOnly = a11yFresh && notifManeuverLane && rich.maneuverGaode > 0
         when {
             arrowOnly -> {
@@ -394,6 +434,7 @@ object NavGuidanceHub {
      *  active and not yet expired; never starts or revives one, and touches no other field. */
     @Synchronized
     fun keepAlive(nowMs: Long = System.currentTimeMillis()) {
+        if (current.waze) return
         maneuverExpiryArmed = true
         val s = current
         if (!s.active || nowMs - s.lastUpdateMs > ACTIVE_TIMEOUT_MS) return
@@ -407,6 +448,7 @@ object NavGuidanceHub {
      *  ACTIVE_TIMEOUT_MS. Fresh state = no-op. */
     @Synchronized
     fun deactivateFromNotificationGrace(nowMs: Long = System.currentTimeMillis()) {
+        if (current.waze) return
         maneuverExpiryArmed = true
         val s = current
         if (!s.active) return
@@ -446,7 +488,7 @@ object NavGuidanceHub {
         if (s.maneuverGaode <= 0 || s.maneuverSource != SOURCE_VISUAL) return
         Log.i(TAG, "maneuver dropped: $reason (held=${s.maneuverGaode} from $SOURCE_VISUAL)")
         if (s.active) stats.drops++
-        current = s.copy(maneuverGaode = 0, maneuverPng = null, maneuverSource = "", maneuverRaw = "")
+        current = s.copy(maneuverGaode = 0, maneuverPng = null, maneuverSource = "", maneuverRaw = "", visualEpoch = ++visualEpoch)
     }
 
     /** Waze (WazeVisualFeed): its window has shown no route bar since [sinceMs], read again at least
@@ -455,7 +497,7 @@ object NavGuidanceHub {
     @Synchronized
     fun endWithoutRoute(sinceMs: Long, nowMs: Long = System.currentTimeMillis()) {
         val s = snapshot(nowMs)
-        if (!s.active || s.lastUpdateMs > sinceMs) return
+        if (!s.waze || !s.active || s.lastUpdateMs > sinceMs) return
         current = deactivated(s)
         Log.i(TAG, "guidance inactive: Waze shows no route")
         traceOff(OFF_NO_ROUTE, s, nowMs)
@@ -544,7 +586,6 @@ object NavGuidanceHub {
         gatewaylessClusterPath = false
         lastA11yUndescribed = false
         notifManeuverLane = false
-        wazeRoute = false
         stats.reset(0L)
     }
 

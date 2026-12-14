@@ -1484,7 +1484,7 @@ class TrackingService : Service(), LocationListener {
         // AC-06: never log raw coordinates in release — logcat is readable on DiLink
         // and ends up in user-shared diagnostic dumps.
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "GPS fix: lat=${location.latitude} lon=${location.longitude} " +
+            Log.d(TAG, "GPS fix: " +
                 "acc=${"%.1f".format(location.accuracy)}m speed=${"%.1f".format(location.speed * 3.6f)}km/h " +
                 "provider=${location.provider}")
         }

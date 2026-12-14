@@ -102,7 +102,7 @@ data class YearInReviewInput(
     val latestSohIn2026: Double? = null,
     val vehicleKind: VehicleKind = VehicleKind.EV,
     val carPreset: CarPresetId = CarPresetId.LEOPARD_3,
-    val batteryCapacityKwh: Double = 72.9,
+    val batteryCapacityKwh: Double = com.bydmate.app.data.repository.SettingsRepository.DEFAULT_CAPACITY_KWH,
     val customGoodThreshold: Double? = null,
     val customBadThreshold: Double? = null,
     val currencySymbol: String = "BYN",

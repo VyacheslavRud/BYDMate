@@ -40,6 +40,56 @@ class HudPushLoopTest {
         )
     }
 
+    @Test fun wazeFramesAndJournalAgreeAtTheThresholdInBothFormats() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (bare in listOf(false, true)) {
+            NavGuidanceHub.reset()
+            val sink = FakeSink()
+            val journal = HudManeuverJournal(context.getSharedPreferences("waze-$bare", 0))
+            val fallback = HudPushLoop.BareFallback({ "Кольцо · 2-й съезд" }, remembered = bare)
+            var now = 1000L
+            val loop = HudPushLoop(sink, nowMsProvider = { now }, maneuvers = journal, bareFallback = fallback)
+            fun send(code: Int, meters: Int, expected: Int, street: String = "A") {
+                NavGuidanceHub.update(NavGuidance(code, meters, "A", waze = true), NavGuidanceHub.Source.A11Y, ++now)
+                loop.tick(sink.events.isNotEmpty())
+                val icon = if (bare) null else HudIconLoader.iconFor(expected)
+                assertArrayEquals(HudProtobufBuilder.buildFrameSafe(expected, meters, street, null, 0, 0, icon, null),
+                    sink.events.last().second)
+            }
+            for (m in listOf(0, 200, 101, 100, 50)) send(2, m, if (m in 1..100) 2 else 11)
+            assertEquals(listOf("11", "2"), journal.lines().map { it.substringAfter("f28=").substringBefore(' ') })
+            send(26, 301, 11)
+            send(26, 300, 11, "Кольцо · 2-й съезд | A")
+            send(26, 100, 26, "Кольцо · 2-й съезд | A")
+            assertTrue(journal.lines().last().contains("f28=99"))
+        }
+    }
+
+    @Test fun refusalImmediatelyRetriesTheSameProjectedWazeTurnAndRemembersBare() {
+        val frames = mutableListOf<ByteArray>()
+        val sink = object : HudEventSink {
+            override fun fireEvent(topic: Long, payload: ByteArray): Int {
+                assertEquals(HudSomeIpBridge.TOPIC_NAVI, topic)
+                frames.add(payload)
+                return if (frames.size == 1) 1 else 0
+            }
+        }
+        var remembered = 0
+        val fallback = HudPushLoop.BareFallback({ "Кольцо" }, remember = { remembered++ })
+        val loop = HudPushLoop(sink, nowMsProvider = { 2000 }, bareFallback = fallback)
+        NavGuidanceHub.update(NavGuidance(2, 101, "A", waze = true), NavGuidanceHub.Source.A11Y, 1000)
+        loop.tick(false)
+        NavGuidanceHub.update(NavGuidance(2, 100, "A", waze = true), NavGuidanceHub.Source.A11Y, 2000)
+        loop.tick(true)
+        assertEquals(1, remembered)
+        assertEquals(3, frames.size)
+        fun expected(code: Int, meters: Int, icon: ByteArray? = null) =
+            HudProtobufBuilder.buildFrameSafe(code, meters, "A", null, 0, 0, icon, null)
+        assertArrayEquals(expected(11, 101, HudIconLoader.iconFor(11)), frames[0])
+        assertArrayEquals(expected(11, 101), frames[1])
+        assertArrayEquals(expected(2, 100), frames[2])
+    }
+
     @Test fun `inactive hub sends nothing`() {
         val sink = FakeSink()
         val loop = HudPushLoop(sink, nowMsProvider = { 1000L })

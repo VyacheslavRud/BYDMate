@@ -33,6 +33,8 @@ object WazeVisualFeed {
     private const val NO_ROUTE_MAX_GAP_MS = 30_000L
 
     private val filter = VisualManeuverFilter()
+    private var filterEpoch = -1L
+    private var confirmationEpoch = -1L
     private val handlerDelegate = lazy { Handler(Looper.getMainLooper()) }
     private val handler by handlerDelegate
     /** When a Waze read last fed or kept the route: a route refreshed later is not Waze's. */
@@ -42,7 +44,7 @@ object WazeVisualFeed {
 
     /** A second screenshot is all the filter needs to confirm a pending direction. */
     private val confirmation = Runnable {
-        if (!NavA11yFeed.enabled || !NavGuidanceHub.snapshot().active) return@Runnable
+        if (!NavA11yFeed.enabled || NavGuidanceHub.snapshot().visualEpoch != confirmationEpoch) return@Runnable
         val service = SteeringWheelKeyService.instance ?: return@Runnable
         val root = runCatching { service.findNavigatorRoot(preferWaze = true) }.getOrNull() ?: return@Runnable
         try {
@@ -69,9 +71,10 @@ object WazeVisualFeed {
     fun afterGuidance(service: SteeringWheelKeyService, root: AccessibilityNodeInfo, data: NavGuidance, nowMs: Long) {
         if (!isWaze(root)) return
         lastFedMs = nowMs
+        noRouteSinceMs = 0L
         if (data.maneuverGaode <= 0) requestIcon(service, root)
         val s = NavGuidanceHub.snapshot(nowMs)
-        if (s.maneuverSource != NavGuidanceHub.SOURCE_VISUAL || s.maneuverGaode != NavManeuverCodes.GAODE_ROUNDABOUT_ENTER) return
+        if (!s.waze || (s.maneuverGaode != NavManeuverCodes.GAODE_ROUNDABOUT_ENTER && s.maneuverGaode != NavManeuverCodes.GAODE_ROUNDABOUT_EXIT)) return
         if (s.distanceMeters !in 1..RING_EXIT_METERS) return
         val exit = WazeAccessibilityReader.roundaboutExit(root)
         if (exit > 0 && NavGuidanceHub.updateManeuverHint(exit, nowMs)) Log.i(TAG, "Waze roundabout exit gaode=$exit")
@@ -82,6 +85,7 @@ object WazeVisualFeed {
     fun afterNoGuidance(service: SteeringWheelKeyService, root: AccessibilityNodeInfo, routeBar: Boolean, nowMs: Long) {
         if (!isWaze(root)) return
         if (routeBar) {
+            noRouteSinceMs = 0L
             lastFedMs = nowMs
             requestIcon(service, root)
             return
@@ -99,29 +103,31 @@ object WazeVisualFeed {
     }
 
     /** One completed icon reading (screenshot worker thread); 0 = captured but not recognized. */
-    internal fun onReading(reading: Int, nowMs: Long) {
+    internal fun onReading(reading: Int, nowMs: Long, epoch: Long) = synchronized(NavGuidanceHub) {
         val s = NavGuidanceHub.snapshot(nowMs)
-        // A route Waze did not feed takes no icon reading (afterNoGuidance reads one without update).
-        if (!s.active || !NavGuidanceHub.wazeRoute) {
+        if (!s.waze || s.visualEpoch != epoch) return@synchronized
+        if (filterEpoch != epoch) {
+            filterEpoch = epoch
             filter.reset()
-            return
         }
-        // Pixels see the ring of a numbered exit, not its number.
         val shown = if (s.maneuverGaode in 25..34) NavManeuverCodes.GAODE_ROUNDABOUT_ENTER else s.maneuverGaode
         when (val decision = filter.onReading(reading, shown, nowMs)) {
             VisualManeuverFilter.Decision.Confirmed -> if (reading > 0) NavGuidanceHub.updateManeuverHint(reading, nowMs)
-            VisualManeuverFilter.Decision.Pending -> scheduleConfirmation()
+            VisualManeuverFilter.Decision.Pending -> scheduleConfirmation(epoch)
             is VisualManeuverFilter.Decision.Apply ->
                 if (NavGuidanceHub.updateManeuverHint(decision.maneuverGaode, nowMs)) {
                     Log.i(TAG, "Waze visual maneuver gaode=${decision.maneuverGaode}")
                 }
             VisualManeuverFilter.Decision.Clear -> NavGuidanceHub.clearManeuverHint("Waze icon no longer recognized")
         }
+        Unit
     }
 
     /** NavA11yFeed switched on or off: no reading or route-end sequence outlives it. */
     fun reset() {
         filter.reset()
+        filterEpoch = -1L
+        confirmationEpoch = -1L
         lastFedMs = 0L
         noRouteSinceMs = 0L
         noRouteLastMs = 0L
@@ -129,13 +135,16 @@ object WazeVisualFeed {
     }
 
     private fun requestIcon(service: SteeringWheelKeyService, root: AccessibilityNodeInfo) {
-        if (!NavGuidanceHub.isActiveNow()) return
+        val s = NavGuidanceHub.snapshot()
+        if (!s.waze) return
+        val epoch = s.visualEpoch
         WazeVisualManeuverReader.request(service, root) { reading ->
-            if (NavA11yFeed.enabled) onReading(reading, System.currentTimeMillis())
+            if (NavA11yFeed.enabled) onReading(reading, System.currentTimeMillis(), epoch)
         }
     }
 
-    private fun scheduleConfirmation() {
+    private fun scheduleConfirmation(epoch: Long) {
+        confirmationEpoch = epoch
         handler.removeCallbacks(confirmation)
         handler.postDelayed(confirmation, CONFIRMATION_DELAY_MS)
     }

@@ -45,10 +45,31 @@ class HudPushLoop(
         private const val NO_MANEUVER = Int.MIN_VALUE
         /** The gateway's answer to a frame it refuses. */
         private const val RC_REFUSED = 1
-        /** Bare frames: the firmware draws a turn only this close, so further out it is straight. */
+        /** Personal turn threshold for Waze, also used by the bare firmware fallback. */
         private const val APPROACH_METERS = 100
-        /** Bare frames: a roundabout is named in f10 this close. */
+        /** Waze names the roundabout in f10 in either frame format. */
         private const val ROUNDABOUT_LABEL_METERS = 300
+
+        /** Project once, before choosing a wire format. Never fall back to the original turn PNG
+         *  when the projected arrow is straight. A ring label is independent of the arrow threshold. */
+        private fun approach(s: NavGuidanceHub.Snapshot, bareFallback: BareFallback?): NavGuidanceHub.Snapshot {
+            if (!s.waze && bareFallback == null) return s
+            val ring = s.maneuverGaode == NavManeuverCodes.GAODE_ROUNDABOUT_ENTER || s.maneuverGaode in 24..34
+            val label = if (ring && s.distanceMeters in 1..ROUNDABOUT_LABEL_METERS) {
+                bareFallback?.roundaboutLabel?.invoke(s.maneuverGaode)
+            } else null
+            val straight = s.distanceMeters !in 1..APPROACH_METERS
+            if (!straight && label == null) return s
+            return s.copy(
+                maneuverGaode = if (straight) NavManeuverCodes.GAODE_STRAIGHT else s.maneuverGaode,
+                maneuverPng = if (straight) null else s.maneuverPng,
+                road = when {
+                    label == null -> s.road
+                    s.road.isEmpty() -> label
+                    else -> "$label | ${s.road}"
+                },
+            )
+        }
     }
 
     private var job: Job? = null
@@ -62,6 +83,7 @@ class HudPushLoop(
     // session", so the first frame of a new session is always written.
     private var journalledGaode = NO_MANEUVER
     private var journalledSuppress = false
+    private var journalledF28 = NO_MANEUVER
     // The road last classified and its script class (#269); null = nothing yet this guidance session.
     private var classifiedRoad: String? = null
     private var roadScript: String? = null
@@ -90,7 +112,7 @@ class HudPushLoop(
     }
 
     /** One tick; returns whether guidance was active (input for the next tick). */
-    internal fun tick(wasActive: Boolean): Boolean {
+    internal fun tick(wasActive: Boolean): Boolean = synchronized(sink) {
         val s = NavGuidanceHub.snapshot(nowMsProvider())
         if (!s.active) {
             if (wasActive) {
@@ -103,7 +125,9 @@ class HudPushLoop(
             roadScript = null
             return false
         }
-        val rc = send(s)
+        val projected = approach(s, bareFallback)
+        val rc = send(if (s.waze) projected else s, projected)
+        val sent = if (sentBare || s.waze) projected else s
         // Bare frames carry no camera takeover.
         val cameraActive = s.cameraAlert.isNotEmpty() && !sentBare
         framesSent++
@@ -114,30 +138,32 @@ class HudPushLoop(
         NavGuidanceHub.countFrame(rc)
         traceRoadScript(s.road)
         // Channel A was never validated with Waze: a Waze route is not broadcast.
-        val waze = NavGuidanceHub.wazeRoute
+        val waze = s.waze
         amap?.onSnapshot(s.takeUnless { waze })
         // A drive log alone must show whether frames leave the app and with which rc
         // (#198: the dump is often taken before the drive, so its counters read zero).
         // Logged on the first frame of a session, on every maneuver change and whenever
         // the rc flips; a stable maneuver with a stable rc stays silent.
-        if (!wasActive || s.maneuverGaode != journalledGaode || rcChanged) {
-            Log.i(TAG, "frame gaode=${s.maneuverGaode} dist=${s.distanceMeters}m rc=$rc sent=$framesSent" +
+        val f28 = if (cameraActive) 0 else HudProtobufBuilder.gaodeToF28(sent.maneuverGaode)
+        val changed = s.maneuverGaode != journalledGaode || f28 != journalledF28
+        if (!wasActive || changed || rcChanged) {
+            Log.i(TAG, "frame gaode=${s.maneuverGaode} f28=$f28 bare=$sentBare dist=${s.distanceMeters}m rc=$rc sent=$framesSent" +
                 " amap=${amap?.capable == true && !waze} src=${s.maneuverSource.ifEmpty { "none" }} raw=\"${s.maneuverRaw}\"")
         }
-        journalManeuver(s, cameraActive, waze)
-        return true
+        journalManeuver(s, cameraActive, f28)
+        true
     }
 
     /** The frame and its rc. With [bareFallback], a frame refused with rc=1 is sent again bare in
      *  the same tick; once the gateway takes it, only bare frames follow. Sets [sentBare]. */
-    private fun send(s: NavGuidanceHub.Snapshot): Int {
+    private fun send(s: NavGuidanceHub.Snapshot, projected: NavGuidanceHub.Snapshot): Int {
         val fb = bareFallback
         sentBare = fb != null && bareFrames
-        if (fb != null && bareFrames) return sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(s, fb))
+        if (fb != null && bareFrames) return sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(projected))
         val rc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, fullFrame(s))
         if (fb == null || rc != RC_REFUSED) return rc
         sentBare = true
-        val bareRc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(s, fb))
+        val bareRc = sink.fireEvent(HudSomeIpBridge.TOPIC_NAVI, bareFrame(projected))
         if (bareRc == 0) {
             bareFrames = true
             fb.remember()
@@ -167,21 +193,11 @@ class HudPushLoop(
         )
     }
 
-    /** The field set the Sea Lion 07 drew in the fork's drives: f2, f6=1, f9, f10, f16, f28 and a
-     *  zero f33. The arrow is straight beyond [APPROACH_METERS] and while no distance is known (0);
-     *  a ring within [ROUNDABOUT_LABEL_METERS] is named before the street. */
-    private fun bareFrame(s: NavGuidanceHub.Snapshot, fb: BareFallback): ByteArray {
-        val ring = s.maneuverGaode == NavManeuverCodes.GAODE_ROUNDABOUT_ENTER || s.maneuverGaode in 24..34
-        val road = if (ring && s.distanceMeters in 1..ROUNDABOUT_LABEL_METERS) {
-            val label = fb.roundaboutLabel(s.maneuverGaode)
-            if (s.road.isEmpty()) label else "$label | ${s.road}"
-        } else {
-            runningLine(s)
-        }
+    private fun bareFrame(s: NavGuidanceHub.Snapshot): ByteArray {
         return HudProtobufBuilder.buildFrameSafe(
-            maneuverGaode = if (s.distanceMeters in 1..APPROACH_METERS) s.maneuverGaode else NavManeuverCodes.GAODE_STRAIGHT,
+            maneuverGaode = s.maneuverGaode,
             distanceMeters = s.distanceMeters,
-            road = road,
+            road = runningLine(s),
             etaString = null,
             totalDistMeters = 0,
             speedLimit = 0,
@@ -192,16 +208,17 @@ class HudPushLoop(
 
     /** Records what both channels carried, but only when the maneuver code or the
      *  arrow-suppression flag changed — the loop itself runs twice a second (#94). */
-    private fun journalManeuver(s: NavGuidanceHub.Snapshot, suppressArrow: Boolean, waze: Boolean) {
-        if (s.maneuverGaode == journalledGaode && suppressArrow == journalledSuppress) return
+    private fun journalManeuver(s: NavGuidanceHub.Snapshot, suppressArrow: Boolean, f28: Int) {
+        if (s.maneuverGaode == journalledGaode && suppressArrow == journalledSuppress && f28 == journalledF28) return
+        journalledF28 = f28
         journalledGaode = s.maneuverGaode
         journalledSuppress = suppressArrow
         val journal = maneuvers ?: return
-        val amapBroadcasting = amap?.capable == true && !waze
+        val amapBroadcasting = amap?.capable == true && !s.waze
         journal.append(
             maneuverGaode = s.maneuverGaode,
             distanceMeters = s.distanceMeters,
-            f28 = if (suppressArrow) 0 else HudProtobufBuilder.gaodeToF28(s.maneuverGaode),
+            f28 = f28,
             amapIcon = if (amapBroadcasting) HudAmapBroadcaster.gaodeToAmapIcon(s.maneuverGaode) else null,
             roundaboutNum = if (amapBroadcasting && s.maneuverGaode in 25..34) s.maneuverGaode - 24 else null,
             suppressArrow = suppressArrow,

@@ -25,6 +25,7 @@ import java.io.IOException
 class CloudOverWifiNoProfileTest {
 
     private class Prefs(private var enabled: Boolean = true) : CloudOverWifiPreferences {
+        override var lastCloudTcpMs = 0L
         var saved: String? = null
         var missingFp: String? = null
         override fun isEnabled(): Boolean = enabled

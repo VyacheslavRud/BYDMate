@@ -15,8 +15,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29])
 class RouteNavigatorUrisTest {
 
-    @Test fun `unknown and missing values resolve to yandex`() {
-        assertEquals(RouteNavigatorUris.YANDEX, RouteNavigatorUris.normalize(null))
+    @Test fun `only missing values use the personal default`() {
+        val dev = com.bydmate.app.BuildConfig.BUILD_TYPE == "dev"
+        assertEquals(if (dev) "waze" else "yandex", RouteNavigatorUris.normalize(null))
+        assertEquals("yandex", RouteNavigatorUris.normalize("yandex"))
         assertEquals(RouteNavigatorUris.YANDEX, RouteNavigatorUris.normalize(""))
         assertEquals(RouteNavigatorUris.YANDEX, RouteNavigatorUris.normalize("2gis"))
         assertEquals(RouteNavigatorUris.DGIS, RouteNavigatorUris.normalize("dgis"))

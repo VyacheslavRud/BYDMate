@@ -106,6 +106,19 @@ object HudProtobufBuilder {
             suppressArrow = suppressArrow)
     }
 
+    /** Isolated parked test, never used to translate a navigation maneuver. */
+    internal fun ringTestFrame(step: RingStep): ByteArray {
+        val inner = ByteArrayOutputStream()
+        writeVarintField(inner, 2, 2L)
+        writeVarintField(inner, 6, 1L)
+        writeVarintField(inner, 9, 50L)
+        writeBytesField(inner, 10, step.marker.toByteArray(Charsets.UTF_8))
+        writeVarintField(inner, 16, 2L)
+        writeVarintField(inner, 28, step.f28.toLong())
+        writeFixed64Field(inner, 33, 0L)
+        return wrap(inner.toByteArray())
+    }
+
     /** Clear frame: render class 255 + f16=1 wipes the HUD navigation area. */
     fun buildClearFrame(counter: Int): ByteArray {
         val inner = ByteArrayOutputStream()

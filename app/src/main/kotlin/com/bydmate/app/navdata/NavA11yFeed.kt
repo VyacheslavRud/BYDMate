@@ -111,7 +111,7 @@ object NavA11yFeed {
         val root = runCatching { service.findNavigatorRoot(preferWaze = pkg in NavPackages.WAZE) }.getOrNull()
             ?.let { ownWindow(pkg, it) }
             ?: run {
-                val readViaSource = readViaEventSource(event, nowMs)
+                val readViaSource = readViaEventSource(event, nowMs, service)
                 if (readViaSource) {
                     if (!sourceFallbackWorking) {
                         sourceFallbackWorking = true
@@ -143,7 +143,7 @@ object NavA11yFeed {
         if (!shouldTimerRead(enabled, NavGuidanceHub.snapshot(nowMs).active, nowMs, lastProcessMs)) return
         service ?: return
         lastProcessMs = nowMs
-        val root = runCatching { service.findNavigatorRoot() }.getOrNull() ?: run {
+        val root = runCatching { service.findNavigatorRoot(preferWaze = NavGuidanceHub.wazeRoute) }.getOrNull() ?: run {
             if (noGuidanceTrace.navigatorMissing()) traceSink("timer read: navigator window not found")
             return
         }
@@ -267,7 +267,7 @@ object NavA11yFeed {
      *  dialog) where missing widgets say nothing about the route, so this path only adds
      *  data; widgets without text keep an active route alive, as in [readWindow]. Returns
      *  true when the hub was fed. */
-    private fun readViaEventSource(event: AccessibilityEvent?, nowMs: Long): Boolean {
+    private fun readViaEventSource(event: AccessibilityEvent?, nowMs: Long, service: SteeringWheelKeyService): Boolean {
         val root = climbToWindowRoot(runCatching { event?.source }.getOrNull()) ?: return false
         try {
             // read() re-checks the package: the climb can land in a host window that merely
@@ -277,7 +277,9 @@ object NavA11yFeed {
                 NavGuidanceHub.keepAlive(nowMs)
             }
             if (result !is NavA11yExtractor.ReadResult.Guidance) return false
+            WazeVisualFeed.beforeGuidance(root, result.data, nowMs)
             feedGuidance(root, result.data, nowMs, "event")
+            WazeVisualFeed.afterGuidance(service, root, result.data, nowMs)
             return true
         } finally {
             @Suppress("DEPRECATION")

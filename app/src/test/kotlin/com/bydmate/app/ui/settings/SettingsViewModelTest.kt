@@ -1141,12 +1141,12 @@ class SettingsViewModelTest {
         )
     }
 
-    /** #190: default is Yandex, the setter mirrors into the same voice prefs the dispatcher reads. */
-    @Test fun `route navigator defaults to yandex and persists the choice`() = runTest {
+    /** #190: the setter mirrors into the same voice prefs the dispatcher reads. */
+    @Test fun `route navigator uses the build default and persists the choice`() = runTest {
         val vm = buildViewModel()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertEquals(RouteNavigatorUris.YANDEX, vm.uiState.value.routeNavigator)
+        assertEquals(RouteNavigatorUris.normalize(null), vm.uiState.value.routeNavigator)
 
         vm.setRouteNavigator(RouteNavigatorUris.DGIS)
         testDispatcher.scheduler.advanceUntilIdle()
@@ -1327,6 +1327,7 @@ class SettingsViewModelTest {
             val normalized = normalizePinnedHeader(header)
             val reference = javaClass.getResourceAsStream("/diagnostic-dump/reference-header.txt")!!
                 .bufferedReader().use { it.readText() }
+                .replace("app: com.bydmate.app v", "app: ${com.bydmate.app.BuildConfig.APPLICATION_ID} v")
             assertEquals(reference, normalized)
         } finally {
             java.util.TimeZone.setDefault(zone)

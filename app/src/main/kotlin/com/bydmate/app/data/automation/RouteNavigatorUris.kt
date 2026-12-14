@@ -39,8 +39,9 @@ object RouteNavigatorUris {
     const val MODE_SHOW = "show"
     const val MODE_ROUTE = "route"
 
-    /** Stored value normalised: anything unset or unknown is the Yandex Navigator default. */
+    /** Personal default only for an absent preference. Unknown imported values keep the legacy fallback. */
     fun normalize(value: String?): String = when (value) {
+        null -> if (com.bydmate.app.BuildConfig.BUILD_TYPE == "dev") WAZE else YANDEX
         DGIS -> DGIS
         MAPS -> MAPS
         WAZE -> WAZE

@@ -140,6 +140,15 @@ class HudCheck @Inject constructor(
     }
 
     internal suspend fun run() {
+        if (!hudProbeLock.tryLock()) return
+        try {
+            runExclusive()
+        } finally {
+            hudProbeLock.unlock()
+        }
+    }
+
+    private suspend fun runExclusive() {
         _askAnswer.value = false
         _notice.value = null
         _state.value = State.Preparing

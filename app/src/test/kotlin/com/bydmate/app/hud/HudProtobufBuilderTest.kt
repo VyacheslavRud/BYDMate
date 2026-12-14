@@ -81,6 +81,21 @@ class HudProtobufBuilderTest {
         assertEquals("0a08102a30ff01800101", HudProtobufBuilder.buildClearFrame(42).hex())
     }
 
+    @Test fun parkedProbeUsesOnlyDocumentedMarkersAndRawGlyphs() {
+        assertEquals(listOf(2, 15, 20, 18, 22, 16, 19, 17, 21), RingStep.values().map { it.f28 })
+        for (step in RingStep.values()) {
+            val f = unwrap(HudProtobufBuilder.ringTestFrame(step))
+            assertEquals(listOf(2, 6, 9, 10, 16, 28, 33), f.keys.toList())
+            assertEquals(2L, f.getValue(2).single())
+            assertEquals(1L, f.getValue(6).single())
+            assertEquals(50L, f.getValue(9).single())
+            assertEquals("Проба R${step.f28}", String(f.getValue(10).single() as ByteArray, Charsets.UTF_8))
+            assertEquals(2L, f.getValue(16).single())
+            assertEquals(step.f28.toLong(), f.getValue(28).single())
+            assertEquals(0L, f.getValue(33).single())
+        }
+    }
+
     @Test fun `frame fields and order`() {
         val icon = byteArrayOf(1, 2, 3)
         val sign = byteArrayOf(9, 8)

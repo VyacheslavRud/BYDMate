@@ -172,6 +172,7 @@ class HudWayChannels(
         }
         if (closing) return@withLock
         val s = snapshot()
+        if (s.waze) return@withLock
         if (!routeOpen) openLocked()
         writeCan(s)
         if (openBydSet) writeRest(s)

@@ -260,7 +260,7 @@ object NavManeuverCodes {
             ?.let { it.toIntOrNull() ?: ORDINAL_NUMBER[it] }
 
     /** Kom's exit in words or digits («второй съезд», «съезд 2»); null without one in 1..10. */
-    private fun russianExit(lower: String): Int? =
+    internal fun russianExit(lower: String): Int? =
         exitNumber(lower, RU_EXIT)?.takeIf { it in 1..10 }?.let { GAODE_ROUNDABOUT_EXIT + it }
 
     private val RU_LEFT = bounded("(?:в|на)?лев(?:о|ее|ый|ая|ое|ой|ую|ого|ом)")

@@ -22,6 +22,7 @@ import javax.inject.Singleton
 
 /** The user's toggle plus the data profile we switched away from, so switching off can return it. */
 interface CloudOverWifiPreferences {
+    var lastCloudTcpMs: Long
     fun isEnabled(): Boolean
     fun setEnabled(enabled: Boolean)
 
@@ -41,6 +42,10 @@ class CloudOverWifiPreferencesImpl(context: Context) : CloudOverWifiPreferences 
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override var lastCloudTcpMs: Long
+        get() = prefs.getLong("last_cloud_tcp_ms", 0L)
+        set(value) { prefs.edit().putLong("last_cloud_tcp_ms", value).apply() }
 
     override fun isEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, false)
 
@@ -464,15 +469,36 @@ class CloudOverWifiManager @Inject constructor(
         return out
     }
 
-    /** One diagnostics line; read-only. */
+    /** Snapshot only. Never enters the profile/start/stop state machine, even with our switch off. */
+    data class LinkCheck(
+        val wifiValidated: Boolean,
+        val adbAvailable: Boolean,
+        val tcp: Boolean?,
+        val checkedMs: Long,
+        val lastConnectedMs: Long,
+    )
+
+    suspend fun checkLink(adbReady: Boolean): LinkCheck {
+        val wifi = system.hasValidatedWifi()
+        // The settings button never initiates an ADB handshake, even if a past verdict was OK.
+        val available = adbReady && adb.isConnected()
+        val tcp = if (available) parseCloudConnected(adb.exec(CMD_CLOUD_STATUS)) else null
+        val now = System.currentTimeMillis()
+        if (tcp == true) prefs.lastCloudTcpMs = now
+        return LinkCheck(wifi, available, tcp, now, prefs.lastCloudTcpMs)
+    }
+
+    /** One diagnostics line; read-only on the vehicle. */
     suspend fun dumpLine(): String {
-        val head = "cloud_over_wifi=${prefs.isEnabled()}/${_state.value} trigger=$lastTrigger " +
+        val link = checkLink(adbReady = adb.connect().isSuccess)
+        val head = "wifi_validated=${link.wifiValidated} cloud_tcp=${link.tcp} " +
+            "checked_ms=${link.checkedMs} last_cloud_tcp_ms=${link.lastConnectedMs} " +
+            "cloud_over_wifi=${prefs.isEnabled()}/${_state.value} trigger=$lastTrigger " +
             "saved=${prefs.savedProfile()}"
-        if (adb.connect().isFailure) return "$head adb=unavailable"
+        if (!link.adbAvailable) return "$head adb=unavailable"
         val p = readProfile() ?: return "$head adb=no_answer"
-        val cloud = parseCloudConnected(adb.exec(CMD_CLOUD_STATUS))
         return "$head profile=${p.apnType} factory=${p.factory} apn1_disable=${p.apn1Disable} " +
-            "apn1=${p.apn1State} apn3=${p.apn3State} cloud_tcp=$cloud " +
+            "apn1=${p.apn1State} apn3=${p.apn3State} " +
             "tcp_step=${getprop(PROP_TCP_STEP)} reg_errcode=${getprop(PROP_REG_ERRCODE)} " +
             "app_reg=${getprop("persist.sys.cloud.app_reg_status")} " +
             "sim=${getprop("gsm.sim.operator.numeric")}/${getprop("gsm.sim.operator.iso-country")}"
@@ -484,6 +510,7 @@ class CloudOverWifiManager @Inject constructor(
         else CloudOverWifiState.Disabled
 
     private fun transition(next: CloudOverWifiState, reason: String) {
+        if (next == CloudOverWifiState.Connected) prefs.lastCloudTcpMs = System.currentTimeMillis()
         _state.value = next
         Log.i(TAG, "$next reason=$reason")
     }

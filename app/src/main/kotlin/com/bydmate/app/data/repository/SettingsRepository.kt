@@ -196,7 +196,8 @@ open class SettingsRepository @Inject constructor(
 
         const val KEY_AGENT_ENABLED = "agent_enabled"
 
-        const val DEFAULT_BATTERY_CAPACITY = "72.9"
+        val DEFAULT_BATTERY_CAPACITY = if (com.bydmate.app.BuildConfig.BUILD_TYPE == "dev") "80.64" else "72.9"
+        val DEFAULT_CAPACITY_KWH = DEFAULT_BATTERY_CAPACITY.toDouble()
         const val DEFAULT_HOME_TARIFF = "0.20"
         const val DEFAULT_DC_TARIFF = "0.73"
         const val DEFAULT_UNITS = "km"
@@ -278,7 +279,7 @@ open class SettingsRepository @Inject constructor(
         settingsDao.setAll(values.map { (k, v) -> SettingEntity(k, v) })
 
     suspend fun getBatteryCapacity(): Double =
-        getString(KEY_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY).parseNumericSetting() ?: 72.9
+        getString(KEY_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY).parseNumericSetting() ?: DEFAULT_CAPACITY_KWH
 
     suspend fun getHomeTariff(): Double =
         getString(KEY_HOME_TARIFF, DEFAULT_HOME_TARIFF).parseNumericSetting() ?: 0.20

@@ -261,6 +261,9 @@ internal fun CarSystemAdbBlocks(
                 cloudOverWifiStatusText(cloudOverWifiState)
             }
             cloudStatus?.let { SettingHint(text = it) }
+            if (com.bydmate.app.BuildConfig.BUILD_TYPE == "dev") {
+                CloudLinkRow(cloudOverWifi, cloudAdbReady)
+            }
         }
     }
     val dialogVerdict = adbVerdict

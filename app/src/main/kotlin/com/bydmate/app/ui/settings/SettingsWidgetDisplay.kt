@@ -795,6 +795,9 @@ internal fun HudProjectionSection() {
         // Outside the switch: the check is meant to run with HUD output turned off too.
         SettingDivider()
         HudCheckRow(onWayChosen = { hudMode = it })
+        if (com.bydmate.app.BuildConfig.BUILD_TYPE == "dev") {
+            HudRingProbeRow(entryPoint, hudStatus == HudController.Status.ON)
+        }
     }
 }
 

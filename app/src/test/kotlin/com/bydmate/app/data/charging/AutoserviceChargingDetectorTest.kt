@@ -136,6 +136,8 @@ class AutoserviceChargingDetectorTest {
         val healthRepo = BatteryHealthRepository(snapshotDao)
 
         val initialMap = buildMap {
+            // The SOC thresholds below were calculated for a specific 72.9 kWh battery.
+            put(SettingsRepository.KEY_BATTERY_CAPACITY, "72.9")
             put(SettingsRepository.KEY_HOME_TARIFF, homeTariff.toString())
             put(SettingsRepository.KEY_DC_TARIFF, dcTariff.toString())
             if (prevSoc != null) {

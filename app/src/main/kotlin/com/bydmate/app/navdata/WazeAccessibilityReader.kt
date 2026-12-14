@@ -109,15 +109,37 @@ object WazeAccessibilityReader {
         return visit(root)
     }
 
-    /** 24+N for a text naming a numbered exit, null otherwise; only a text with «съезд» or «exit»,
-     *  which every exit form of the parser carries, is parsed. */
-    private fun exitCode(text: String?): Int? {
+    internal fun exitCode(text: String?): Int? {
         val value = text?.spaced() ?: return null
-        if (!value.contains("съезд", ignoreCase = true) && !value.contains("exit", ignoreCase = true)) return null
-        return NavManeuverCodes.fromA11yDescription(value).takeIf { it in NUMBERED_EXIT }
+        if (!EXIT_WORD.containsMatchIn(value)) return null
+        return maneuverCode(value).takeIf { it in NUMBERED_EXIT }
     }
 
-    /** A visible route-bar node exists, whatever its text. */
+    private val EXIT_WORD = Regex("съезд|exit|výjezd|sjezd", RegexOption.IGNORE_CASE)
+    private val CZECH_EXIT = Regex(
+        """(?<![\p{L}\d])(?:(\d+)\.\s*|(první|druhý|třetí|čtvrtý|pátý|šestý|sedmý|osmý|devátý|desátý)m?\s+)(?:výjezd|sjezd)(?:em|u)?\b""",
+    )
+    private val CZECH_ORDINALS = listOf("první", "druhý", "třetí", "čtvrtý", "pátý", "šestý", "sedmý", "osmý", "devátý", "desátý")
+    private val CZECH_RING = Regex("""\bkruhov(?:ý|ém|ého|ým)\s+objezd(?:u|em)?\b|\bkruháč(?:i|e)?\b""")
+    private val CZECH_TURN = Regex("""\b(vlevo|doleva|vpravo|doprava|rovně|otočte se)\b""")
+
+    internal fun maneuverCode(text: String): Int {
+        val lower = text.spaced().lowercase()
+        if ("съезд" in lower) NavManeuverCodes.russianExit(lower)?.let { return it }
+        CZECH_EXIT.find(lower)?.let {
+            val number = it.groupValues[1].toIntOrNull() ?: (CZECH_ORDINALS.indexOf(it.groupValues[2]) + 1)
+            return NavManeuverCodes.GAODE_ROUNDABOUT_EXIT + (number.takeIf { n -> n in 1..10 } ?: 0)
+        }
+        if (CZECH_RING.containsMatchIn(lower)) return NavManeuverCodes.GAODE_ROUNDABOUT_ENTER
+        return when (CZECH_TURN.find(lower)?.value) {
+            "vlevo", "doleva" -> NavManeuverCodes.GAODE_LEFT
+            "vpravo", "doprava" -> NavManeuverCodes.GAODE_RIGHT
+            "rovně" -> NavManeuverCodes.GAODE_STRAIGHT
+            "otočte se" -> NavManeuverCodes.GAODE_UTURN
+            else -> NavManeuverCodes.fromA11yDescription(lower)
+        }
+    }
+
     fun hasRouteAnchor(root: AccessibilityNodeInfo): Boolean {
         val pkg = wazePackage(root) ?: return false
         for (suffix in routeAnchorSuffixes) {
@@ -150,8 +172,8 @@ object WazeAccessibilityReader {
     /** The first visible value across the maneuver ids that maps to a code; (null, 0) otherwise. */
     private fun maneuverText(root: AccessibilityNodeInfo, pkg: String): Pair<String?, Int> {
         for (id in MANEUVER_IDS) {
-            val value = firstValue(root, "$pkg:id/$id") { NavManeuverCodes.fromA11yDescription(it) > 0 } ?: continue
-            return value to NavManeuverCodes.fromA11yDescription(value)
+            val value = firstValue(root, "$pkg:id/$id") { maneuverCode(it) > 0 } ?: continue
+            return value to maneuverCode(value)
         }
         return null to 0
     }
@@ -188,7 +210,7 @@ object WazeAccessibilityReader {
 
     /** A Compose test tag (LEFT_PANEL) is no value unless it names a maneuver; LEFT and BRNO are. */
     private fun isUsefulDescription(value: String): Boolean =
-        value.isNotEmpty() && (!COMPOSE_TEST_TAG.matches(value) || NavManeuverCodes.fromA11yDescription(value) != 0)
+        value.isNotEmpty() && (!COMPOSE_TEST_TAG.matches(value) || maneuverCode(value) != 0)
 
     /** "300 m" / "1,2 km"; a bare number is metres, as Waze shows it. */
     private fun distanceMeters(text: String?): Int {

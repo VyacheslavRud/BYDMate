@@ -70,7 +70,7 @@ data class ChargesUiState(
     val lifetimeAcKwh: Double = 0.0,
     val lifetimeDcKwh: Double = 0.0,
     val lifetimeTotalKwh: Double = 0.0,
-    val nominalCapacityKwh: Double = 72.9,
+    val nominalCapacityKwh: Double = SettingsRepository.DEFAULT_CAPACITY_KWH,
     // BMS-reported SOH as a 0..1 factor; 1.0 when unavailable or implausible (#28)
     val sohFactor: Double = 1.0,
     // Raw BMS SoH for the full-cycle divisor, as «Техника» passes it; fullCycleCapacityKwh

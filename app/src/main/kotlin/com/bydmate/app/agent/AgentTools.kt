@@ -984,7 +984,7 @@ class AgentTools @Inject @Suppress("LongParameterList") constructor( // Hilt-inj
 
         val kwhFromSoc = if (socStart != null && socEnd != null) {
             val capacity = runCatchingCancellable { settingsRepository.getBatteryCapacity() }
-                .getOrDefault(72.9)
+                .getOrDefault(SettingsRepository.DEFAULT_CAPACITY_KWH)
             (socEnd - socStart) / 100.0 * capacity
         } else null
         val kwhManual = if (args.has("kwh")) args.optDouble("kwh").takeIf { it > 0.0 } else null

@@ -23,6 +23,7 @@ import java.io.IOException
 class CloudOverWifiManagerTest {
 
     private class FakePrefs(private var enabled: Boolean = true) : CloudOverWifiPreferences {
+        override var lastCloudTcpMs = 0L
         var saved: String? = null
         override fun isEnabled(): Boolean = enabled
         override fun setEnabled(enabled: Boolean) { this.enabled = enabled }
@@ -123,6 +124,30 @@ class CloudOverWifiManagerTest {
 
     private fun TestScope.manager(prefs: FakePrefs, adb: FakeAdb, system: FakeSystem = FakeSystem()) =
         CloudOverWifiManager(prefs, adb, system, backgroundScope)
+
+    @Test fun passiveCheckDoesNotTouchOpenWifiOrLoseLastSuccess() = runTest {
+        val prefs = FakePrefs(enabled = false)
+        val adb = nativeSimCar().apply { cloud7 = CLOUD_ON }
+        val system = FakeSystem().apply { wifiInternet = false }
+        val m = manager(prefs, adb, system)
+        assertNull(m.checkLink(adbReady = false).tcp)
+        assertTrue(adb.execs.isEmpty())
+        val first = m.checkLink(adbReady = true)
+        assertTrue(first.tcp == true && !first.wifiValidated)
+        assertEquals(first.checkedMs, first.lastConnectedMs)
+        system.wifiInternet = true
+        adb.cloud7 = CLOUD_OFF
+        val second = m.checkLink(adbReady = true)
+        assertTrue(second.tcp == false && second.wifiValidated)
+        assertEquals(first.checkedMs, second.lastConnectedMs)
+        adb.connectOk = false
+        val unknown = m.checkLink(adbReady = true)
+        assertNull(unknown.tcp)
+        assertEquals(first.checkedMs, unknown.lastConnectedMs)
+        assertEquals(listOf("service call cloudmanager 7", "service call cloudmanager 7"), adb.execs)
+        assertTrue(!prefs.isEnabled())
+        assertNull(prefs.saved)
+    }
 
     @Test
     fun `own cellular link on apn3 sends no changing command`() = runTest {
